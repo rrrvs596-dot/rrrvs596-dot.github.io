@@ -209,6 +209,35 @@
   }
   .foot-links a:hover,.foot-links button:hover{color:var(--purple)}
   .foot-note{margin-top:20px;font-size:13.5px;color:var(--grey);line-height:1.7}
+
+  /* ---------- Main menu + subcategories ---------- */
+  .menu-item{position:relative;flex:0 0 auto}
+  .menu-item>button::after{content:"▾";font-size:12px;margin-left:5px;color:var(--purple)}
+  .menu-item.no-sub>button::after{content:""}
+  .submenu{display:none;position:absolute;left:0;top:100%;min-width:240px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--purple);box-shadow:0 18px 40px rgba(20,20,20,.14);padding:8px;z-index:80}
+  .menu-item.open .submenu{display:block}
+  @media(min-width:761px){.menu-item:hover .submenu,.menu-item:focus-within .submenu{display:block}}
+  .submenu button{display:flex;width:100%;justify-content:space-between;gap:18px;text-align:left;padding:11px 12px;border:0;border-bottom:1px solid #f0f0f0;background:#fff;font:600 15px 'Hind',sans-serif;cursor:pointer}
+  .submenu button:last-child{border-bottom:0}
+  .submenu button:hover,.submenu button.active{background:var(--purple-soft);color:var(--purple-dark)}
+  .submenu .sub-count{color:var(--grey);font-size:13px}
+  .filter-status{display:none;align-items:center;justify-content:space-between;gap:14px;margin:24px 0 0;padding:14px 16px;background:var(--purple-soft);border-left:4px solid var(--purple);font-weight:600}
+  .filter-status.show{display:flex}
+  .filter-status button{border:1px solid var(--purple);background:#fff;color:var(--purple-dark);border-radius:999px;padding:7px 14px;font:700 14px 'Hind',sans-serif;cursor:pointer}
+  .section-note{color:var(--grey);margin-top:6px;font-size:15px}
+  .archive-list{border-top:1px solid var(--line);margin-top:16px}
+  .archive-item{display:grid;grid-template-columns:150px 1fr auto;gap:22px;padding:20px 4px;border-bottom:1px solid var(--line);align-items:start}
+  .archive-item time{color:var(--grey);font-size:14px;line-height:1.5}
+  .archive-item h3{font-family:'Tiro Devanagari Hindi',serif;font-weight:400;font-size:22px;line-height:1.4}
+  .archive-item p{color:#444;line-height:1.65;margin-top:6px;font-size:15px}
+  .archive-item .c-cat{font-size:12.5px;font-weight:700;letter-spacing:1px;color:var(--purple)}
+  @media(max-width:760px){
+    .nav-inner{flex-wrap:nowrap;overflow-x:auto;padding-bottom:0}
+    .nav-search{order:initial;flex:0 0 170px;margin-left:auto;padding:6px 0 6px 12px}
+    .nav-search input{width:160px}.nav-search input:focus{width:180px}
+    .submenu{position:fixed;left:12px;right:12px;top:auto;min-width:0}
+    .archive-item{grid-template-columns:1fr;gap:7px}
+  }
 </style>
 </head>
 <body>
@@ -232,14 +261,25 @@
   <!-- Featured editorial -->
   <section class="hero" id="heroSection"></section>
 
-  <!-- All editorials -->
-  <section class="section" id="editorials">
+  <div class="filter-status" id="filterStatus" role="status"></div>
+
+  <!-- Latest editorials: newest first -->
+  <section class="section" id="latest">
     <div class="section-head">
-      <h2>सभी संपादकीय</h2>
-      <span class="count" id="resultCount"></span>
+      <div><h2>नवीनतम संपादकीय</h2><p class="section-note">सबसे नया पहले — तारीख़ और समय के क्रम में</p></div>
+      <span class="count" id="latestCount"></span>
+    </div>
+    <div class="grid" id="latestGrid"></div>
+  </section>
+
+  <!-- Archive: older editorials, newest-to-oldest -->
+  <section class="section" id="archive">
+    <div class="section-head">
+      <div><h2>पुराने संपादकीय</h2><p class="section-note">पिछले सभी संपादकीय, नए से पुराने क्रम में</p></div>
+      <span class="count" id="archiveCount"></span>
     </div>
     <div class="chips" id="chipBar"></div>
-    <div class="grid" id="cardGrid"></div>
+    <div class="archive-list" id="archiveList"></div>
   </section>
 </main>
 
@@ -314,7 +354,8 @@ var EDITORIALS = [
     title: "यूपी 2027, भाग 1: बीजेपी को नया वोट नहीं, खोई हुई 63 सीटों पर 3% वापस चाहिए",
     summary: "2024 में बीजेपी का वोट प्रतिशत ज़्यादा नहीं गिरा, फिर भी सीटें बड़ी संख्या में गईं। असली लड़ाई नए मतदाता की नहीं है — उन 63 सीटों की है जहाँ मामूली-सा बदलाव नतीजा पलट देता है। आँकड़ों से समझिए कि 2027 का गणित कहाँ खड़ा है।",
     category: "चुनाव",
-    date: "21 दिसंबर 2026",
+    subcategory: "उत्तर प्रदेश",
+    publishedAt: "2026-12-21T11:30:00+05:30",
     readTime: "पढ़ने में ~10 मिनट",
     link: "https://rrrvs596-dot.github.io/up-2027-part-1/",
     featured: true
@@ -323,7 +364,8 @@ var EDITORIALS = [
     title: "बैंकों में 49% विदेशी पैसा: पूँजी की ज़रूरत या बिकवाली का रास्ता?",
     summary: "सरकारी बैंकों में विदेशी हिस्सेदारी की सीमा बढ़ाने की चर्चा फिर तेज़ है। सरकार का तर्क पूँजी का है, लेकिन सवाल यह है कि पूँजी की ज़रूरत कितनी है, विकल्प क्या थे, और इस सौदे की असली कीमत कौन चुकाएगा।",
     category: "अर्थव्यवस्था",
-    date: "दिसंबर 2026",
+    subcategory: "बैंक और वित्त",
+    publishedAt: "2026-12-20T15:04:00+05:30",
     readTime: "पढ़ने में ~8 मिनट",
     link: "https://rrrvs596-dot.github.io/"
   },
@@ -331,7 +373,8 @@ var EDITORIALS = [
     title: "परिसीमन: सीटें बढ़ेंगी, लेकिन किसके हिस्से की?",
     summary: "लोकसभा सीटों का नया बँटवारा सिर्फ़ नक्शा नहीं बदलेगा — उत्तर और दक्षिण के बीच शक्ति-संतुलन भी बदलेगा। जनसंख्या के आधार पर सीटें बढ़ीं तो किस राज्य का वज़न घटेगा, और 2026 की समय-सीमा क्यों इतनी अहम है।",
     category: "राजनीति",
-    date: "",
+    subcategory: "संसद और संस्थाएँ",
+    publishedAt: "",
     readTime: "",
     link: ""
   },
@@ -339,7 +382,8 @@ var EDITORIALS = [
     title: "नगीना: एक सीट, और उससे बड़ा सवाल",
     summary: "नगीना का नतीजा सिर्फ़ एक लोकसभा सीट की कहानी नहीं था। वहाँ का मतदान-व्यवहार बताता है कि पहचान की राजनीति अब किस दिशा में जा रही है — और बड़े दलों के लिए इसका मतलब क्या है।",
     category: "चुनाव",
-    date: "",
+    subcategory: "लोकसभा",
+    publishedAt: "",
     readTime: "",
     link: ""
   },
@@ -347,7 +391,8 @@ var EDITORIALS = [
     title: "SIR: मतदाता सूची की सफ़ाई, या मतदाता ही कम?",
     summary: "विशेष गहन पुनरीक्षण (SIR) का उद्देश्य सूची शुद्ध करना बताया जाता है। लेकिन सवाल प्रक्रिया का है — नाम कटने का बोझ किस पर पड़ता है, अपील का रास्ता कितना व्यावहारिक है, और चुनाव आयोग की मशीनरी इस पैमाने के लिए तैयार है या नहीं।",
     category: "नीति",
-    date: "",
+    subcategory: "शासन और प्रशासन",
+    publishedAt: "",
     readTime: "",
     link: ""
   },
@@ -355,7 +400,8 @@ var EDITORIALS = [
     title: "आधार: पहचान का साधन, या हर दरवाज़े की चाबी?",
     summary: "आधार अब बैंक से लेकर राशन तक हर जगह माँगा जाता है, जबकि अदालत ने इसकी सीमाएँ तय की थीं। सुविधा और निगरानी के बीच की रेखा कहाँ है — और यह रेखा खींचने का अधिकार किसके पास होना चाहिए।",
     category: "नीति",
-    date: "",
+    subcategory: "पहचान और निगरानी",
+    publishedAt: "",
     readTime: "",
     link: ""
   },
@@ -363,145 +409,181 @@ var EDITORIALS = [
     title: "वामपंथ का पतन: विचार हारा, या संगठन?",
     summary: "भारत में वामपंथ की गिरावट को अक्सर विचारधारा की हार कहा जाता है। लेकिन आँकड़े और इतिहास दूसरी कहानी कहते हैं — कैडर, गठबंधन और ज़मीनी संगठन की विफलता की कहानी।",
     category: "राजनीति",
-    date: "",
+    subcategory: "विचारधारा",
+    publishedAt: "",
     readTime: "",
     link: ""
   }
 ];
 
-var CATEGORIES = ["सभी", "राजनीति", "नीति", "अर्थव्यवस्था", "भू-राजनीति", "चुनाव"];
+var MENU = [
+  {name:"होम", subs:[]},
+  {name:"राजनीति", subs:["संसद और संस्थाएँ","संघवाद और राज्य","दल और गठबंधन","विचारधारा"]},
+  {name:"नीति", subs:["शासन और प्रशासन","पहचान और निगरानी","सामाजिक नीति","कानून और अदालत"]},
+  {name:"अर्थव्यवस्था", subs:["बैंक और वित्त","बाज़ार और उद्योग","रोज़गार और महँगाई","बजट और कर"]},
+  {name:"भू-राजनीति", subs:["पड़ोसी देश","अमेरिका–चीन","व्यापार और ऊर्जा","सुरक्षा"]},
+  {name:"चुनाव", subs:["उत्तर प्रदेश","लोकसभा","विधानसभा","मतदाता सूची"]}
+];
 var activeCategory = "सभी";
+var activeSubcategory = "";
 var searchQuery = "";
 
 function esc(s){
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
+function dateLabel(e){
+  if(!e.publishedAt) return "जल्द आ रहा है";
+  var d=new Date(e.publishedAt);
+  var months=["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
+  var hh=d.getHours(), mm=("0"+d.getMinutes()).slice(-2);
+  var ap=hh>=12?"दोपहर बाद":"सुबह"; var h12=hh%12||12;
+  return d.getDate()+" "+months[d.getMonth()]+" "+d.getFullYear()+" · "+ap+" "+h12+":"+mm;
+}
+function sortedEditorials(list){
+  return list.slice().sort(function(a,b){
+    var ta=a.publishedAt?new Date(a.publishedAt).getTime():-Infinity;
+    var tb=b.publishedAt?new Date(b.publishedAt).getTime():-Infinity;
+    return tb-ta;
+  });
+}
+function filteredEditorials(){
+  var q=searchQuery.trim().toLowerCase();
+  return sortedEditorials(EDITORIALS.filter(function(e){
+    var catOk=(activeCategory==="सभी"||e.category===activeCategory);
+    var subOk=(!activeSubcategory||e.subcategory===activeSubcategory);
+    var qOk=!q||(e.title+" "+e.summary+" "+e.category+" "+(e.subcategory||"")).toLowerCase().indexOf(q)!==-1;
+    return catOk&&subOk&&qOk;
+  }));
+}
 
 /* ---- Masthead date (Hindi) ---- */
 (function(){
-  var days = ["रविवार","सोमवार","मंगलवार","बुधवार","गुरुवार","शुक्रवार","शनिवार"];
-  var months = ["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
-  var d = new Date();
-  document.getElementById("today").textContent =
-    days[d.getDay()] + ", " + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
-  document.getElementById("year").textContent = d.getFullYear();
+  var days=["रविवार","सोमवार","मंगलवार","बुधवार","गुरुवार","शुक्रवार","शनिवार"];
+  var months=["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
+  var d=new Date();
+  document.getElementById("today").textContent=days[d.getDay()]+", "+d.getDate()+" "+months[d.getMonth()]+" "+d.getFullYear();
+  document.getElementById("year").textContent=d.getFullYear();
 })();
 
 /* ---- Hero + side list ---- */
 (function(){
-  var hero = null, i;
-  for (i = 0; i < EDITORIALS.length; i++){
-    if (EDITORIALS[i].featured && EDITORIALS[i].link){ hero = EDITORIALS[i]; break; }
-  }
-  if (!hero) hero = EDITORIALS[0];
-
-  var side = EDITORIALS.filter(function(e){ return e !== hero; }).slice(0, 4);
-  var sideHtml = side.map(function(e){
-    var inner =
-      '<span class="s-cat">' + esc(e.category) + '</span>' +
-      '<div class="s-title">' + esc(e.title) + '</div>' +
-      (e.link ? '' : '<span class="s-soon">जल्द आ रहा है</span>');
-    return e.link
-      ? '<a class="side-item" href="' + esc(e.link) + '" target="_blank" rel="noopener">' + inner + '</a>'
-      : '<div class="side-item">' + inner + '</div>';
+  var sorted=sortedEditorials(EDITORIALS);
+  var hero=sorted.filter(function(e){return e.featured&&e.link;})[0]||sorted[0];
+  var side=sorted.filter(function(e){return e!==hero;}).slice(0,4);
+  var sideHtml=side.map(function(e){
+    var inner='<span class="s-cat">'+esc(e.category)+(e.subcategory?' · '+esc(e.subcategory):'')+'</span>'+
+      '<div class="s-title">'+esc(e.title)+'</div>'+
+      '<span class="s-soon">'+esc(dateLabel(e))+'</span>';
+    return e.link?'<a class="side-item" href="'+esc(e.link)+'" target="_blank" rel="noopener">'+inner+'</a>':'<div class="side-item">'+inner+'</div>';
   }).join("");
-
-  document.getElementById("heroSection").innerHTML =
-    '<div class="hero-grid">' +
-      '<div>' +
-        '<span class="kicker">मुख्य संपादकीय</span>' +
-        '<h1><a href="' + esc(hero.link) + '" target="_blank" rel="noopener">' + esc(hero.title) + '</a></h1>' +
-        '<p class="standfirst">' + esc(hero.summary) + '</p>' +
-        '<div class="meta"><span class="cat">' + esc(hero.category) + '</span>' +
-          (hero.date ? '<span>' + esc(hero.date) + '</span>' : '') +
-          (hero.readTime ? '<span>' + esc(hero.readTime) + '</span>' : '') +
-        '</div>' +
-        '<a class="read-btn" href="' + esc(hero.link) + '" target="_blank" rel="noopener">पूरा संपादकीय पढ़ें →</a>' +
-      '</div>' +
-      '<aside class="hero-side"><h2>ताज़ा संपादकीय</h2>' + sideHtml + '</aside>' +
-    '</div>';
+  document.getElementById("heroSection").innerHTML=
+    '<div class="hero-grid"><div>'+
+      '<span class="kicker">मुख्य संपादकीय</span>'+
+      '<h1><a href="'+esc(hero.link)+'" target="_blank" rel="noopener">'+esc(hero.title)+'</a></h1>'+
+      '<p class="standfirst">'+esc(hero.summary)+'</p>'+
+      '<div class="meta"><span class="cat">'+esc(hero.category)+' · '+esc(hero.subcategory||"")+'</span><span>'+esc(dateLabel(hero))+'</span>'+
+      (hero.readTime?'<span>'+esc(hero.readTime)+'</span>':'')+'</div>'+
+      '<a class="read-btn" href="'+esc(hero.link)+'" target="_blank" rel="noopener">पूरा संपादकीय पढ़ें →</a>'+
+    '</div><aside class="hero-side"><h2>ताज़ा संपादकीय</h2>'+sideHtml+'</aside></div>';
 })();
 
-/* ---- Nav, chips, footer links ---- */
-function renderFilters(){
-  document.getElementById("navBar").innerHTML =
-    CATEGORIES.map(function(c){
-      return '<button type="button" data-cat="' + esc(c) + '"' +
-        (c === activeCategory ? ' class="active"' : '') + '>' + esc(c) + '</button>';
-    }).join("") +
-    '<div class="nav-search"><input type="search" id="searchBox" placeholder="संपादकीय खोजें…" ' +
-      'aria-label="संपादकीय खोजें" value="' + esc(searchQuery) + '"></div>';
+function countFor(cat,sub){
+  return EDITORIALS.filter(function(e){return e.category===cat&&(!sub||e.subcategory===sub);}).length;
+}
+function selectFilter(cat,sub,scroll){
+  activeCategory=cat; activeSubcategory=sub||"";
+  renderFilters(); renderCards();
+  if(scroll) document.getElementById("latest").scrollIntoView({behavior:"smooth",block:"start"});
+}
 
-  document.getElementById("chipBar").innerHTML =
-    CATEGORIES.map(function(c){
-      return '<button type="button" data-cat="' + esc(c) + '"' +
-        (c === activeCategory ? ' class="active"' : '') + '>' + esc(c) + '</button>';
+/* ---- Main menu, subcategory dropdowns, chips, footer ---- */
+function renderFilters(){
+  var nav=MENU.map(function(item){
+    if(item.name==="होम"){
+      return '<div class="menu-item no-sub"><button type="button" data-home="1" class="'+(activeCategory==="सभी"&&!searchQuery?"active":"")+'">होम</button></div>';
+    }
+    var subs='<button type="button" data-cat="'+esc(item.name)+'" data-sub="" class="'+(activeCategory===item.name&&!activeSubcategory?"active":"")+'"><span>सभी '+esc(item.name)+'</span><span class="sub-count">'+countFor(item.name,"")+'</span></button>'+
+      item.subs.map(function(sub){
+        return '<button type="button" data-cat="'+esc(item.name)+'" data-sub="'+esc(sub)+'" class="'+(activeCategory===item.name&&activeSubcategory===sub?"active":"")+'"><span>'+esc(sub)+'</span><span class="sub-count">'+countFor(item.name,sub)+'</span></button>';
+      }).join("");
+    return '<div class="menu-item"><button type="button" data-menu="'+esc(item.name)+'" aria-haspopup="true" class="'+(activeCategory===item.name?"active":"")+'">'+esc(item.name)+'</button><div class="submenu">'+subs+'</div></div>';
+  }).join("");
+  document.getElementById("navBar").innerHTML=nav+
+    '<div class="nav-search"><input type="search" id="searchBox" placeholder="संपादकीय खोजें…" aria-label="संपादकीय खोजें" value="'+esc(searchQuery)+'"></div>';
+
+  document.getElementById("chipBar").innerHTML=
+    ['सभी'].concat(MENU.slice(1).map(function(x){return x.name;})).map(function(c){
+      return '<button type="button" data-cat="'+esc(c)+'" data-sub="" class="'+(c===activeCategory&&!activeSubcategory?"active":"")+'">'+esc(c)+'</button>';
     }).join("");
 
-  var footCats = CATEGORIES.slice(1).map(function(c){
-    return '<button type="button" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
-  }).join("");
-  document.getElementById("footLinks").innerHTML =
-    footCats + '<a href="#method">विश्लेषण का तरीक़ा</a>';
+  document.getElementById("footLinks").innerHTML=
+    MENU.slice(1).map(function(item){return '<button type="button" data-cat="'+esc(item.name)+'" data-sub="">'+esc(item.name)+'</button>';}).join("")+
+    '<a href="#method">विश्लेषण का तरीक़ा</a>';
 
-  var btns = document.querySelectorAll("[data-cat]");
-  for (var i = 0; i < btns.length; i++){
-    btns[i].addEventListener("click", function(){
-      activeCategory = this.getAttribute("data-cat");
-      renderFilters();
-      renderCards();
-      document.getElementById("editorials").scrollIntoView({behavior:"smooth", block:"start"});
+  var status=document.getElementById("filterStatus");
+  if(activeCategory!=="सभी"||searchQuery.trim()){
+    var label=activeCategory!=="सभी"?(activeCategory+(activeSubcategory?" › "+activeSubcategory:"")):"खोज";
+    if(searchQuery.trim()) label+=' · “'+searchQuery.trim()+'”';
+    status.className="filter-status show";
+    status.innerHTML='<span>'+esc(label)+'</span><button type="button" id="clearFilter">सभी दिखाएँ</button>';
+    document.getElementById("clearFilter").addEventListener("click",function(){searchQuery="";selectFilter("सभी","",false);});
+  }else{status.className="filter-status";status.innerHTML="";}
+
+  document.querySelectorAll("[data-home]").forEach(function(b){
+    b.addEventListener("click",function(){searchQuery="";selectFilter("सभी","",false);window.scrollTo({top:0,behavior:"smooth"});});
+  });
+  document.querySelectorAll("[data-menu]").forEach(function(b){
+    b.addEventListener("click",function(ev){
+      var item=b.parentElement, was=item.classList.contains("open");
+      document.querySelectorAll(".menu-item.open").forEach(function(x){x.classList.remove("open");});
+      if(!was) item.classList.add("open");
+      ev.stopPropagation();
     });
-  }
-
-  var box = document.getElementById("searchBox");
-  box.addEventListener("input", function(){
-    searchQuery = this.value;
-    renderCards();
-    if (searchQuery.trim()){
-      document.getElementById("editorials").scrollIntoView({behavior:"smooth", block:"start"});
+  });
+  document.querySelectorAll("[data-cat]").forEach(function(b){
+    b.addEventListener("click",function(){
+      document.querySelectorAll(".menu-item.open").forEach(function(x){x.classList.remove("open");});
+      selectFilter(b.getAttribute("data-cat"),b.getAttribute("data-sub")||"",true);
+    });
+  });
+  var box=document.getElementById("searchBox");
+  box.addEventListener("input",function(){
+    searchQuery=this.value; renderCards();
+    var st=document.getElementById("filterStatus");
+    if(searchQuery.trim()&&activeCategory==="सभी"){
+      st.className="filter-status show";
+      st.innerHTML='<span>खोज · “'+esc(searchQuery.trim())+'”</span><button type="button" id="clearFilter">सभी दिखाएँ</button>';
+      document.getElementById("clearFilter").addEventListener("click",function(){searchQuery="";selectFilter("सभी","",false);});
     }
   });
 }
+document.addEventListener("click",function(){
+  document.querySelectorAll(".menu-item.open").forEach(function(x){x.classList.remove("open");});
+});
 
-/* ---- Cards ---- */
+/* ---- Latest + archive cards ---- */
+function cardHtml(e){
+  var meta='<div class="c-meta">'+
+    (e.link?'<span class="badge-live">प्रकाशित</span>':'<span class="badge-soon">जल्द आ रहा है</span>')+
+    '<span>'+esc(dateLabel(e))+'</span>'+(e.readTime?'<span>'+esc(e.readTime)+'</span>':'')+
+    (e.link?'<span class="read-more">पढ़ें →</span>':'')+'</div>';
+  var inner='<span class="c-cat">'+esc(e.category)+(e.subcategory?' · '+esc(e.subcategory):'')+'</span><h3>'+esc(e.title)+'</h3><p>'+esc(e.summary)+'</p>'+meta;
+  return e.link?'<a class="card" href="'+esc(e.link)+'" target="_blank" rel="noopener">'+inner+'</a>':'<article class="card">'+inner+'</article>';
+}
+function archiveHtml(e){
+  var inner='<time>'+esc(dateLabel(e))+'</time><div><span class="c-cat">'+esc(e.category)+(e.subcategory?' · '+esc(e.subcategory):'')+'</span><h3>'+esc(e.title)+'</h3><p>'+esc(e.summary)+'</p></div>'+
+    (e.link?'<span class="badge-live">प्रकाशित</span>':'<span class="badge-soon">जल्द आ रहा है</span>');
+  return e.link?'<a class="archive-item" href="'+esc(e.link)+'" target="_blank" rel="noopener">'+inner+'</a>':'<article class="archive-item">'+inner+'</article>';
+}
 function renderCards(){
-  var q = searchQuery.trim().toLowerCase();
-  var list = EDITORIALS.filter(function(e){
-    var catOk = (activeCategory === "सभी" || e.category === activeCategory);
-    var qOk = !q || (e.title + " " + e.summary + " " + e.category).toLowerCase().indexOf(q) !== -1;
-    return catOk && qOk;
-  });
-
-  document.getElementById("resultCount").textContent =
-    list.length + " संपादकीय" + (activeCategory !== "सभी" ? " · " + activeCategory : "");
-
-  var grid = document.getElementById("cardGrid");
-  if (!list.length){
-    grid.innerHTML =
-      '<div class="empty"><b>यहाँ अभी कुछ नहीं है</b>' +
-      (q ? '“' + esc(searchQuery.trim()) + '” से मेल खाता कोई संपादकीय नहीं मिला।'
-         : 'इस श्रेणी का पहला संपादकीय जल्द आ रहा है।') +
-      '</div>';
-    return;
-  }
-
-  grid.innerHTML = list.map(function(e){
-    var meta =
-      '<div class="c-meta">' +
-        (e.link ? '<span class="badge-live">प्रकाशित</span>' : '<span class="badge-soon">जल्द आ रहा है</span>') +
-        (e.date ? '<span>' + esc(e.date) + '</span>' : '') +
-        (e.readTime ? '<span>' + esc(e.readTime) + '</span>' : '') +
-        (e.link ? '<span class="read-more">पढ़ें →</span>' : '') +
-      '</div>';
-    var inner =
-      '<span class="c-cat">' + esc(e.category) + '</span>' +
-      '<h3>' + esc(e.title) + '</h3>' +
-      '<p>' + esc(e.summary) + '</p>' + meta;
-    return e.link
-      ? '<a class="card" href="' + esc(e.link) + '" target="_blank" rel="noopener">' + inner + '</a>'
-      : '<article class="card">' + inner + '</article>';
-  }).join("");
+  var list=filteredEditorials();
+  var latest=list.slice(0,3);
+  var archive=list.slice(3);
+  document.getElementById("latestCount").textContent=latest.length+" संपादकीय";
+  document.getElementById("archiveCount").textContent=archive.length+" संपादकीय";
+  var empty='<div class="empty"><b>यहाँ अभी कुछ नहीं है</b>'+(searchQuery.trim()?'“'+esc(searchQuery.trim())+'” से मेल खाता कोई संपादकीय नहीं मिला।':'इस श्रेणी का पहला संपादकीय जल्द आ रहा है।')+'</div>';
+  document.getElementById("latestGrid").innerHTML=latest.length?latest.map(cardHtml).join(""):empty;
+  document.getElementById("archiveList").innerHTML=archive.length?archive.map(archiveHtml).join(""):'<div class="empty">पुराने संपादकीय यहाँ तारीख़ के क्रम में जुड़ते जाएँगे।</div>';
 }
 
 renderFilters();
