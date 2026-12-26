@@ -88,6 +88,12 @@ th{color:var(--mut);font-size:12px}
 .chart .col i{display:block;width:100%;max-width:30px;background:linear-gradient(180deg,#2dd4bf,var(--teal));border-radius:6px 6px 2px 2px;min-height:3px}
 .chart .col span{font-size:10px;color:var(--mut)}
 
+.histcard{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:#fbfdfe}
+.histcard .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.histcard .pname{font-weight:800;font-size:15.5px}
+.histcard .amt{font-weight:800;color:var(--teal2);font-size:15.5px}
+.histline{margin-top:5px;font-size:13.5px;overflow-wrap:anywhere}
+.histline .k{color:var(--mut);font-weight:700}
 .opdrow{border:1px solid var(--line);border-radius:13px;padding:10px 12px 12px;margin-top:10px;background:#fbfdfe;position:relative}
 .opdrow .rm{position:absolute;top:6px;right:8px;background:none;border:0;font-size:19px;line-height:1;color:var(--mut);cursor:pointer;padding:4px 6px}
 .opdgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
@@ -676,17 +682,38 @@ async function scanImage(file,kind){
 }
 
 /* ================= Usage (FEFO) ================= */
-async function deductFEFO(mid,qty,type,date,note){
+async function insertMovement(mv){
+  try{await insert("movements",mv)}
+  catch(e){
+    /* Older databases may not have movements.opd_id yet. The patient
+       link is then matched by date + patient name + medicine instead,
+       so saving must not fail just because the column is missing. */
+    if(!mv.opd_id)throw e;
+    const base={...mv};delete base.opd_id;delete mv.opd_id;saveDemo();
+    if(!DEMO)await rest("movements",{method:"POST",body:JSON.stringify(base)});
+  }
+}
+async function deductFEFO(mid,qty,type,date,note,opdId){
   let left=qty;const moves=[];
   for(const b of batchesOf(mid)){
     if(left<=0)break;const avail=num(b.qty_remaining);if(avail<=0)continue;
     if(daysTo(b.expiry_date)<0)continue; // never deduct from an expired batch
     const take=Math.min(avail,left);left-=take;
     await update("batches",b.id,{qty_remaining:avail-take});
-    moves.push({id:uid(),medicine_id:mid,batch_id:b.id,type,qty:take,date,note:note||"",created_by:ROLE,created_at:new Date().toISOString()});
+    moves.push({id:uid(),medicine_id:mid,batch_id:b.id,type,qty:take,date,note:note||"",created_by:ROLE,created_at:new Date().toISOString(),...(opdId?{opd_id:opdId}:{})});
   }
-  for(const mv of moves)await insert("movements",mv);
+  for(const mv of moves)await insertMovement(mv);
   return left; // remainder that stock could not cover
+}
+/* Put quantity back into the batch it came from (or, if that batch was
+   deleted, the earliest-expiry batch of the same medicine). */
+async function restoreToBatch(medicineId,batchId,qty){
+  if(!(qty>0))return 0;
+  let b=DB.batches.find(x=>x.id===batchId);
+  if(!b){const bs=batchesOf(medicineId);b=bs.find(x=>daysTo(x.expiry_date)>=0)||bs[0]}
+  if(!b)return 0;
+  await update("batches",b.id,{qty_remaining:num(b.qty_remaining)+qty});
+  return qty;
 }
 function vUsage(){
   const recent=DB.movements.filter(m=>m.type==="usage"||m.type==="opd").slice(-15).reverse();
@@ -979,6 +1006,186 @@ async function insertOPD(row){
     catch(e2){DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e2}
   }
 }
+/* One medicine row (keyword search + dose/days/quantity), shared by the
+   new patient form and the edit-patient form. */
+function buildOpdMedRow(rowsEl,preset={}){
+  const row=document.createElement("div");row.className="opdrow";row.dataset.mid=preset.mid||"";
+  row.innerHTML=`
+    <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
+    <label style="margin-top:0">Medicine</label>
+    <div class="medwrap"><input class="o_medq" placeholder="Type medicine name…" autocomplete="off">
+    <div class="medlist hidden"></div></div>
+    <div class="opdgrid">
+      <div><label>Dose</label><select class="o_dose"><option value="">—</option>${Object.keys(DOSE_PER_DAY).map(d=>`<option>${d}</option>`).join("")}</select></div>
+      <div><label>Days</label><input class="o_days" type="number" step="any" min="0"></div>
+      <div><label>Quantity</label><input class="o_qty" type="number" step="any" min="0"></div>
+    </div>`;
+  rowsEl.appendChild(row);
+  const q=row.querySelector(".o_medq"),list=row.querySelector(".medlist"),
+        dose=row.querySelector(".o_dose"),days=row.querySelector(".o_days"),qty=row.querySelector(".o_qty");
+  if(preset.mid){const m=medById(preset.mid);
+    q.value=preset.label||(m?m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":""):"")}
+  else if(preset.label)q.value=preset.label;
+  dose.value=preset.dose||"";days.value=preset.days||"";qty.value=preset.qty??"";
+  let qtyManual=preset.qty!==undefined&&preset.qty!=="";
+  const autoQty=()=>{const per=DOSE_PER_DAY[dose.value],d=num(days.value);
+    if(per&&d>0&&!qtyManual)qty.value=per*d};
+  dose.onchange=autoQty;days.oninput=autoQty;
+  qty.oninput=()=>{qtyManual=qty.value!==""};
+  const showMatches=()=>{
+    const kw=q.value.trim().toLowerCase();
+    if(!kw){list.classList.add("hidden");list.innerHTML="";return}
+    const hits=DB.medicines.filter(m=>(m.name+" "+(m.strength||"")+" "+(m.generic||"")+" "+(m.form||"")).toLowerCase().includes(kw))
+      .sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12);
+    list.innerHTML=hits.length?hits.map(m=>`<button type="button" data-mid="${m.id}"><b>${esc(m.name)} ${esc(m.strength||"")}</b> <span class="sub">${esc(m.form||"")} · stock ${stockOf(m.id)} ${esc(m.unit||"")}</span></button>`).join("")
+      :'<div class="none">No medicine matches</div>';
+    list.classList.remove("hidden");
+    list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const m=medById(b.dataset.mid);row.dataset.mid=m.id;
+      q.value=m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":"");
+      list.classList.add("hidden");dose.focus()});
+  };
+  q.oninput=()=>{row.dataset.mid="";showMatches()};
+  q.onfocus=showMatches;
+  q.onblur=()=>setTimeout(()=>list.classList.add("hidden"),180);
+  row.querySelector(".rm").onclick=()=>{row.remove();if(!rowsEl.children.length)buildOpdMedRow(rowsEl)};
+  return row;
+}
+function readOpdMedRows(rowsEl){
+  const picked=[];
+  for(const row of rowsEl.querySelectorAll(".opdrow")){
+    const mid=row.dataset.mid,qty=num(row.querySelector(".o_qty").value),
+          dose=row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
+          typed=row.querySelector(".o_medq").value.trim();
+    if(!mid&&!typed&&qty<=0)continue;
+    if(!mid)return{error:"Tap to select the medicine from the list: "+typed};
+    if(qty<=0)return{error:"Enter the quantity for "+(medById(mid)?.name||"the medicine")};
+    picked.push({mid,qty,dose,days});
+  }
+  return{picked};
+}
+/* Which consumption movements belong to this patient entry?
+   New entries carry opd_id. Older entries are matched by date + patient
+   name + medicine, taking only as much quantity as the entry shows, so
+   another entry of the same patient is never touched beyond that. */
+function opdMovementAllocations(o){
+  const linked=DB.movements.filter(m=>m.type==="opd"&&m.opd_id&&m.opd_id===o.id);
+  if(linked.length)return linked.map(mv=>({mv,qty:num(mv.qty)}));
+  const need={};
+  for(const i of o.items||[])if(i.medicine_id)need[i.medicine_id]=(need[i.medicine_id]||0)+num(i.qty);
+  const alloc=[];
+  const candidates=DB.movements.filter(m=>m.type==="opd"&&!m.opd_id&&m.date===o.date
+    &&(m.note||"")===(o.patient_name||"")&&need[m.medicine_id]>0)
+    .sort((a,b)=>String(a.created_at||"")<String(b.created_at||"")?-1:1);
+  for(const mv of candidates){
+    if(need[mv.medicine_id]<=0)continue;
+    const take=Math.min(need[mv.medicine_id],num(mv.qty));
+    if(take>0){alloc.push({mv,qty:take});need[mv.medicine_id]-=take}
+  }
+  return alloc;
+}
+/* Undo this entry's stock deduction completely: quantity goes back to
+   the same batches and the consumption movements are removed, exactly
+   as if the medicine was never consumed. */
+async function reverseOPDStock(o){
+  const restored={};let total=0;
+  for(const {mv,qty} of opdMovementAllocations(o)){
+    total+=await restoreToBatch(mv.medicine_id,mv.batch_id,qty);
+    restored[mv.medicine_id]=(restored[mv.medicine_id]||0)+qty;
+    if(qty>=num(mv.qty))await remove("movements",mv.id);
+    else await update("movements",mv.id,{qty:num(mv.qty)-qty});
+  }
+  /* If a consumption record is missing (older data), still return the
+     quantity the patient entry shows, to the earliest-expiry batch. */
+  const itemQty={};
+  for(const i of o.items||[])if(i.medicine_id)itemQty[i.medicine_id]=(itemQty[i.medicine_id]||0)+num(i.qty);
+  for(const [mid,q] of Object.entries(itemQty)){
+    const short=q-(restored[mid]||0);
+    if(short>0)total+=await restoreToBatch(mid,null,short);
+  }
+  return total;
+}
+function confirmAction(title,body,confirmLabel){
+  return new Promise(resolve=>{
+    const m=modal(`<h2>${esc(title)}</h2><p class="note">${body}</p>
+      <div class="confirmbtns"><button class="btn sec" id="ca_cancel">Cancel</button>
+      <button class="btn danger" id="ca_ok">${esc(confirmLabel)}</button></div>`,true);
+    m.querySelector("#ca_cancel").onclick=()=>{m.remove();resolve(false)};
+    m.querySelector("#ca_ok").onclick=()=>{m.remove();resolve(true)};
+  });
+}
+async function deleteOPDEntry(id){
+  if(!isOwner())return;
+  const o=DB.opd.find(x=>x.id===id);if(!o)return;
+  const meds=(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>");
+  const ok=await confirmAction("Delete this patient entry?",
+    `<b>${esc(o.patient_name)}</b> · ${fmtD(o.date)} · ₹${esc(o.amount)}${meds?"<br>"+meds:""}<br><br>Medicine quantity will return to stock and the consumption record will be removed, as if it was never consumed.`,
+    "Delete entry");
+  if(!ok)return;
+  await reverseOPDStock(o);
+  await remove("opd",o.id);
+  signedPhotoCache.delete(o.id);
+  await audit("opd-delete",`${o.patient_name} ₹${o.amount} — entry deleted, medicine quantity returned to stock`);
+  toast("Patient entry deleted — medicine quantity returned to stock");
+  render();
+}
+function editOPDEntry(id){
+  if(!isOwner())return;
+  const o=DB.opd.find(x=>x.id===id);if(!o)return;
+  const el=modal(`<h2>Edit patient entry</h2>
+    <p class="note">Saving will return the old medicine quantity to stock and deduct the new quantity (FEFO), so stock and consumption stay correct.</p>
+    <div class="grid2"><div><label>Patient name *</label><input id="e_name" value="${esc(o.patient_name||"")}"></div>
+    <div><label>Mobile number</label><input id="e_mobile" type="tel" inputmode="numeric" maxlength="10" value="${esc(o.mobile||"")}"></div></div>
+    <label>Complaint</label><textarea id="e_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days">${esc(o.complaint||"")}</textarea>
+    <label>Diagnosis</label><textarea id="e_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever">${esc(o.diagnosis||"")}</textarea>
+    <label>Medicines given</label>
+    <div id="e_rows"></div>
+    <button class="btn sec" id="e_add" type="button">+ Add medicine</button>
+    <div class="grid2"><div><label>Amount received (₹) *</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}"></div>
+    <div><label>Date</label><input id="e_date" type="date" value="${esc(o.date||today())}" max="${today()}"></div></div>
+    <label>Follow-up date</label><input id="e_fu" type="date" value="${esc(o.follow_up_date||"")}">
+    <button class="btn" id="e_save">Save changes</button>
+    <button class="btn sec" id="e_cancel">Cancel</button>`);
+  const rowsEl=el.querySelector("#e_rows");
+  const items=(o.items||[]).filter(i=>i.medicine_id);
+  if(items.length)items.forEach(i=>buildOpdMedRow(rowsEl,{mid:i.medicine_id,label:i.name,dose:i.dose||"",days:i.days||"",qty:i.qty}));
+  else buildOpdMedRow(rowsEl);
+  el.querySelectorAll(".bigtext").forEach(t=>{t.addEventListener("input",()=>autoGrow(t));autoGrow(t)});
+  el.querySelector("#e_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
+  el.querySelector("#e_cancel").onclick=()=>el.remove();
+  el.querySelector("#e_save").onclick=async()=>{
+    const name=el.querySelector("#e_name").value.trim(),
+          date=el.querySelector("#e_date").value||o.date||today(),
+          amt=num(el.querySelector("#e_amt").value);
+    if(!name)return toast("Patient name is required");
+    const {picked,error}=readOpdMedRows(rowsEl);
+    if(error)return toast(error);
+    const saveBtn=el.querySelector("#e_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
+    try{
+      await reverseOPDStock(o);
+      const newItems=[],short=[];
+      for(const p of picked){
+        const left=await deductFEFO(p.mid,p.qty,"opd",date,name,o.id);
+        const med=medById(p.mid);
+        newItems.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-left,
+          ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{})});
+        if(left>0)short.push(`${med.name} short by ${left}`);
+      }
+      await update("opd",o.id,{patient_name:name,mobile:el.querySelector("#e_mobile").value.trim(),
+        date,amount:amt,items:newItems,
+        complaint:el.querySelector("#e_complaint").value.trim(),
+        diagnosis:el.querySelector("#e_diagnosis").value.trim(),
+        follow_up_date:el.querySelector("#e_fu").value||null});
+      await audit("opd-edit",`${name} ₹${amt}`+(newItems.length?" · "+newItems.map(opdItemText).join("; "):""));
+      el.remove();
+      toast(short.length?`Saved — stock was short: ${short.join(", ")}`:"Patient entry updated — stock adjusted");
+      render();
+    }catch(e){
+      saveBtn.disabled=false;saveBtn.textContent="Save changes";
+      toast("Could not save: "+e.message);
+    }
+  };
+}
 function vOPD(){
   const t=today(),month=t.slice(0,7);
   const sum=f=>DB.opd.filter(f).reduce((s,o)=>s+num(o.amount),0);
@@ -1015,48 +1222,10 @@ function vOPD(){
     <button class="btn" id="o_save">Save patient entry</button>
     <p class="note">Matching medicines appear as you type the medicine name — tap to select. Entering dose (BD/TDS) and days fills the quantity automatically; you can also change it manually. With a follow-up date, the patient appears in the owner's reminder when due. The prescription photo is resized (about 1200px wide JPEG) before saving. Medicine is deducted from stock automatically (FEFO). ${isOwner()?"":"After saving, the form clears for the next patient; old patient records are not shown here — only the owner can see them."}</p></div>
   ${isOwner()?`<div class="card"><h2>${ic("search")} Patient history</h2>
-    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Search by name or mobile number"></div>
+    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Search by name, mobile number or complaint"></div>
     <div id="o_list"></div></div>`:""}`;
   const rowsEl=$("#o_rows");
-  function addRow(){
-    const row=document.createElement("div");row.className="opdrow";row.dataset.mid="";
-    row.innerHTML=`
-      <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
-      <label style="margin-top:0">Medicine</label>
-      <div class="medwrap"><input class="o_medq" placeholder="Type medicine name…" autocomplete="off">
-      <div class="medlist hidden"></div></div>
-      <div class="opdgrid">
-        <div><label>Dose</label><select class="o_dose"><option value="">—</option>${Object.keys(DOSE_PER_DAY).map(d=>`<option>${d}</option>`).join("")}</select></div>
-        <div><label>Days</label><input class="o_days" type="number" step="any" min="0"></div>
-        <div><label>Quantity</label><input class="o_qty" type="number" step="any" min="0"></div>
-      </div>`;
-    rowsEl.appendChild(row);
-    const q=row.querySelector(".o_medq"),list=row.querySelector(".medlist"),
-          dose=row.querySelector(".o_dose"),days=row.querySelector(".o_days"),qty=row.querySelector(".o_qty");
-    let qtyManual=false;
-    const autoQty=()=>{const per=DOSE_PER_DAY[dose.value],d=num(days.value);
-      if(per&&d>0&&!qtyManual)qty.value=per*d};
-    dose.onchange=autoQty;days.oninput=autoQty;
-    qty.oninput=()=>{qtyManual=qty.value!==""};
-    const showMatches=()=>{
-      const kw=q.value.trim().toLowerCase();
-      if(!kw){list.classList.add("hidden");list.innerHTML="";return}
-      const hits=DB.medicines.filter(m=>(m.name+" "+(m.strength||"")+" "+(m.generic||"")+" "+(m.form||"")).toLowerCase().includes(kw))
-        .sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12);
-      list.innerHTML=hits.length?hits.map(m=>`<button type="button" data-mid="${m.id}"><b>${esc(m.name)} ${esc(m.strength||"")}</b> <span class="sub">${esc(m.form||"")} · stock ${stockOf(m.id)} ${esc(m.unit||"")}</span></button>`).join("")
-        :'<div class="none">No medicine matches</div>';
-      list.classList.remove("hidden");
-      list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
-        const m=medById(b.dataset.mid);row.dataset.mid=m.id;
-        q.value=m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":"");
-        list.classList.add("hidden");dose.focus()});
-    };
-    q.oninput=()=>{row.dataset.mid="";showMatches()};
-    q.onfocus=showMatches;
-    q.onblur=()=>setTimeout(()=>list.classList.add("hidden"),180);
-    row.querySelector(".rm").onclick=()=>{row.remove();if(!rowsEl.children.length)addRow()};
-    return row;
-  }
+  const addRow=()=>buildOpdMedRow(rowsEl);
   addRow();
   const opdDraft=readDraft("opd");
   if(opdDraft&&Array.isArray(opdDraft.rows)&&opdDraft.rows.length){
@@ -1129,10 +1298,24 @@ function vOPD(){
   setTimeout(()=>{markFu()},0);
   const showList=q=>{
     const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
-    $("#o_list").innerHTML=rows.length?`<table><tr><th>Date</th><th>Patient</th><th>Medicine</th><th>Amount</th></tr>
-      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span>${opdCD(o)?"<br>"+opdCD(o):""}${o.follow_up_date?`<br><span class="note">Follow-up: ${fmtD(o.follow_up_date)}</span> ${fuPill(o)}`:""}${o.prescription_photo?"<br>"+prescriptionThumb(o):""}</td>
-      <td>${(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>")||"—"}${o.created_by?`<br><span class="note">Entry: ${o.created_by==="employee"?"Employee":"Owner"}</span>`:""}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
-      :'<p class="note">No records found.</p>'};
+    $("#o_list").innerHTML=rows.length?rows.map(o=>`<div class="histcard">
+      <div class="top"><div><span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${fmtD(o.date)}</span></div>
+      <div class="amt">₹${esc(o.amount)}</div></div>
+      <div class="histline"><span class="k">Mobile:</span> ${esc(o.mobile||"—")}</div>
+      <div class="histline"><span class="k">Complaint:</span> ${esc(o.complaint||"—")}</div>
+      <div class="histline"><span class="k">Diagnosis:</span> ${esc(o.diagnosis||"—")}</div>
+      <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))).join("; ")||"—"}</div>
+      ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
+      <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
+      ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
+      <div class="rowbtns"><button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
+      <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button></div>
+    </div>`).join("")
+      :'<p class="note">No records found.</p>';
+    $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
+    $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
+    if(isOwner())setTimeout(hydratePrescriptionThumbs,0);
+  };
   if(isOwner()){
   showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
@@ -1146,19 +1329,12 @@ function vOPD(){
   $("#o_save").onclick=async()=>{
     const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),date=$("#o_date").value||t;
     if(!name)return toast("Patient name is required");
-    const picked=[];
-    for(const row of rowsEl.querySelectorAll(".opdrow")){
-      const mid=row.dataset.mid,qty=num(row.querySelector(".o_qty").value),
-            dose=row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
-            typed=row.querySelector(".o_medq").value.trim();
-      if(!mid&&!typed&&qty<=0)continue;
-      if(!mid)return toast("Tap to select the medicine from the list: "+typed);
-      if(qty<=0)return toast("Enter the quantity for "+medById(mid).name);
-      picked.push({mid,qty,dose,days});
-    }
+    const {picked,error:rowError}=readOpdMedRows(rowsEl);
+    if(rowError)return toast(rowError);
+    const opdId=uid();
     const items=[],short=[];
     for(const p of picked){
-      const left=await deductFEFO(p.mid,p.qty,"opd",date,name);
+      const left=await deductFEFO(p.mid,p.qty,"opd",date,name,opdId);
       const med=medById(p.mid);
       items.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-left,
         ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{})});
@@ -1167,7 +1343,7 @@ function vOPD(){
     const complaint=$("#o_complaint").value.trim(),diagnosis=$("#o_diagnosis").value.trim(),
           followUp=$("#o_fu").value||"";
     const saveBtn=$("#o_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
-    const row={id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date,
+    const row={id:opdId,patient_name:name,mobile:$("#o_mobile").value.trim(),date,
       amount:amt,items,
       ...(complaint?{complaint}:{}),...(diagnosis?{diagnosis}:{}),...(followUp?{follow_up_date:followUp}:{}),
       created_by:ROLE,created_at:new Date().toISOString()};
@@ -1296,6 +1472,82 @@ function downloadCSV(name,rows){
   const csv=rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=name;a.click();
 }
+/* ===== History (audit) + consumption history: owner only =====
+   Audit rows are only notes. Editing/deleting a note never changes
+   stock; stock changes only through the real entry (patient entry,
+   usage entry or batch), which is where quantity returns. */
+function editAuditEntry(id){
+  if(!isOwner())return;
+  const a=DB.audit.find(x=>x.id===id);if(!a)return;
+  const el=modal(`<h2>Edit history note</h2>
+    <p class="note">This only changes the history note. Stock will not change. To change stock, edit the patient entry, usage entry or batch instead.</p>
+    <label>Action</label><input id="au_action" value="${esc(a.action||"")}" disabled>
+    <label>Detail</label><textarea id="au_detail" class="bigtext" rows="4">${esc(a.detail||"")}</textarea>
+    <button class="btn" id="au_save">Save note</button>
+    <button class="btn sec" id="au_cancel">Cancel</button>`);
+  const t=el.querySelector("#au_detail");
+  t.addEventListener("input",()=>autoGrow(t));autoGrow(t);
+  el.querySelector("#au_cancel").onclick=()=>el.remove();
+  el.querySelector("#au_save").onclick=async()=>{
+    await update("audit",a.id,{detail:t.value.trim()});
+    await audit("edit","History note edited");
+    el.remove();toast("History note saved — stock unchanged");render()};
+}
+async function deleteAuditEntry(id){
+  if(!isOwner())return;
+  const a=DB.audit.find(x=>x.id===id);if(!a)return;
+  const ok=await confirmAction("Delete this history note?",
+    `${esc(a.action)} — ${esc(a.detail||"")}<br><br>This only removes the note. Stock will not change. To return medicine quantity to stock, delete the patient entry or usage entry instead.`,
+    "Delete note");
+  if(!ok)return;
+  await remove("audit",a.id);
+  toast("History note deleted — stock unchanged");
+  render();
+}
+async function reverseUsageMovement(mv){
+  await restoreToBatch(mv.medicine_id,mv.batch_id,num(mv.qty));
+  await remove("movements",mv.id);
+}
+async function deleteUsageEntry(id){
+  if(!isOwner())return;
+  const mv=DB.movements.find(x=>x.id===id);if(!mv)return;
+  if(mv.type!=="usage")return toast("Patient medicine is changed from Patient history in the OPD tab");
+  const med=medById(mv.medicine_id);
+  const ok=await confirmAction("Delete this usage entry?",
+    `${esc(med?.name||"Medicine")} ×${esc(mv.qty)} · ${fmtD(mv.date)}<br><br>Quantity will return to stock and the consumption record will be removed.`,
+    "Delete entry");
+  if(!ok)return;
+  await reverseUsageMovement(mv);
+  await audit("usage-delete",`${med?.name||"Medicine"} qty ${mv.qty} — usage deleted, quantity returned to stock`);
+  toast("Usage entry deleted — quantity returned to stock");
+  render();
+}
+function editUsageEntry(id){
+  if(!isOwner())return;
+  const mv=DB.movements.find(x=>x.id===id);if(!mv)return;
+  if(mv.type!=="usage")return toast("Patient medicine is changed from Patient history in the OPD tab");
+  const med=medById(mv.medicine_id);
+  const el=modal(`<h2>Edit usage entry</h2>
+    <p class="note">${esc(med?.name||"Medicine")} — saving returns the old quantity to stock and deducts the new quantity (FEFO).</p>
+    <div class="grid2"><div><label>Quantity used</label><input id="ue_qty" type="number" step="any" min="0" value="${esc(mv.qty)}"></div>
+    <div><label>Date</label><input id="ue_date" type="date" value="${esc(mv.date||today())}" max="${today()}"></div></div>
+    <button class="btn" id="ue_save">Save changes</button>
+    <button class="btn sec" id="ue_cancel">Cancel</button>`);
+  el.querySelector("#ue_cancel").onclick=()=>el.remove();
+  el.querySelector("#ue_save").onclick=async()=>{
+    const qty=num(el.querySelector("#ue_qty").value),date=el.querySelector("#ue_date").value||mv.date;
+    if(qty<=0)return toast("Enter a quantity above 0");
+    const btn=el.querySelector("#ue_save");btn.disabled=true;btn.textContent="Saving…";
+    try{
+      await reverseUsageMovement(mv);
+      const left=await deductFEFO(mv.medicine_id,qty,"usage",date);
+      await audit("usage-edit",`${med?.name||"Medicine"} qty ${mv.qty} → ${qty-left}`);
+      el.remove();
+      toast(left>0?`Saved — stock was short by ${left}`:"Usage entry updated — stock adjusted");
+      render();
+    }catch(e){btn.disabled=false;btn.textContent="Save changes";toast("Could not save: "+e.message)}
+  };
+}
 function vRecords(){
   const stockVal=isOwner()?DB.batches.reduce((s,b)=>s+num(b.qty_remaining)*num(b.purchase_rate),0):0;
   $("#view").innerHTML=`
@@ -1323,9 +1575,26 @@ function vRecords(){
     <p class="note">The employee can use Stock, Receive, Usage, Returns and add new OPD patient entries only — they cannot see old patient records, collection, follow-up reminders, rates, bills, export or delete. ${setting("employee_hash")?"PIN is set.":"PIN is not set."}</p>
     <label>New 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
     <button class="btn sec" id="s_pinbtn">Set PIN</button></div>`:""}
-  ${isOwner()?`<div class="card"><h2>${ic("rec")} History (audit)</h2>
-    ${DB.audit.length?`<table><tr><th>Time</th><th>Action</th><th>Detail</th><th>By</th></tr>
-    ${DB.audit.slice(-25).reverse().map(a=>`<tr><td>${new Date(a.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td><td>${esc(a.by||"")}</td></tr>`).join("")}</table>`:'<p class="note">No history yet.</p>'}
+  ${isOwner()?`<div class="card"><h2>${ic("chart")} Consumption history</h2>
+    <p class="note">Deleting a usage entry returns its quantity to stock. Patient (OPD) medicine is edited or deleted from Patient history in the OPD tab, so the patient record and stock always match.</p>
+    ${DB.movements.length?DB.movements.slice(-25).reverse().map(m=>{const med=medById(m.medicine_id);return`<div class="histcard">
+      <div class="top"><div><span class="pname">${esc(med?.name||"—")} ${esc(med?.strength||"")}</span> <span class="note">· ${fmtD(m.date)}</span></div>
+      <div class="amt">×${esc(m.qty)}</div></div>
+      <div class="histline"><span class="k">Type:</span> ${m.type==="opd"?"OPD (patient)":"Usage"}${m.type==="opd"&&m.note?` · <span class="k">Patient:</span> ${esc(m.note)}`:""}</div>
+      ${m.type==="usage"?`<div class="rowbtns"><button class="btn sec small" data-use-edit="${esc(m.id)}">${ic("edit")} Edit</button>
+      <button class="btn danger small" data-use-delete="${esc(m.id)}">${ic("trash")} Delete</button></div>`
+      :`<div class="rowbtns"><button class="btn sec small" data-goto-opd="1">${ic("opd")} Edit in Patient history</button></div>`}
+    </div>`}).join(""):'<p class="note">No consumption entries yet.</p>'}
+    </div>
+  <div class="card"><h2>${ic("rec")} History (audit)</h2>
+    <p class="note">These are notes only. Editing or deleting a note does not change stock.</p>
+    ${DB.audit.length?DB.audit.slice(-25).reverse().map(a=>`<div class="histcard">
+      <div class="top"><div><span class="pname">${esc(a.action)}</span> <span class="note">· ${new Date(a.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</span></div>
+      <span class="note">By ${esc(a.by||"")}</span></div>
+      <div class="histline">${esc(a.detail||"")}</div>
+      <div class="rowbtns"><button class="btn sec small" data-audit-edit="${esc(a.id)}">${ic("edit")} Edit note</button>
+      <button class="btn danger small" data-audit-delete="${esc(a.id)}">${ic("trash")} Delete note</button></div>
+    </div>`).join(""):'<p class="note">No history yet.</p>'}
     </div>`:`<div class="card"><h2>${ic("rec")} Records</h2><p class="note">Old records and export are for the owner only.</p></div>`}
   <button class="btn danger" id="logout">Logout</button>`;
   if(isOwner()){
@@ -1337,6 +1606,13 @@ function vRecords(){
     ...DB.movements.map(m=>[m.date,medById(m.medicine_id)?.name,m.qty,m.type])]);
   $("#x_opd").onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date","prescription_photo","entry_by"],
     ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||"",o.prescription_photo||"",o.created_by||""])]);
+  }
+  if(isOwner()){
+    $$("[data-audit-edit]").forEach(b=>b.onclick=()=>editAuditEntry(b.dataset.auditEdit));
+    $$("[data-audit-delete]").forEach(b=>b.onclick=()=>deleteAuditEntry(b.dataset.auditDelete));
+    $$("[data-use-edit]").forEach(b=>b.onclick=()=>editUsageEntry(b.dataset.useEdit));
+    $$("[data-use-delete]").forEach(b=>b.onclick=()=>deleteUsageEntry(b.dataset.useDelete));
+    $$("[data-goto-opd]").forEach(b=>b.onclick=()=>goTab("opd"));
   }
   bindInstallButton();
   $("#logout").onclick=()=>{clearSessionAndDrafts();TAB="stock";NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;AUTH_SECRET="";signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];renderLogin()};
