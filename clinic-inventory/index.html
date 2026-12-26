@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clinic Inventory</title>
+<meta name="theme-color" content="#0e7490">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e7490'/%3E%3Cpath d='M26 14h12v12h12v12H38v12H26V38H14V26h12z' fill='white'/%3E%3C/svg%3E">
+<style>
+:root{--teal:#0e7490;--teal2:#155e75;--bg:#eef4f7;--card:#fff;--ink:#16303c;--mut:#5b7280;--line:#dbe7ed;--red:#c62828;--amber:#e07b00;--gold:#9a7b00;--green:#1e7d46;--radius:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+svg.ic{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,var(--teal),var(--teal2));color:#fff;padding:14px 16px 12px;box-shadow:0 2px 14px rgba(14,116,144,.35)}
+header .row{display:flex;align-items:center;gap:10px;max-width:860px;margin:auto}
+.logo{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.logo svg{width:26px;height:26px}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.2px}
+header .sub{font-size:12.5px;opacity:.88}
+.badge{margin-left:auto;background:rgba(255,255,255,.18);padding:4px 11px;border-radius:99px;font-size:12.5px;font-weight:600}
+main{max-width:860px;margin:auto;padding:14px 14px 96px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:0 1px 4px rgba(22,48,60,.05)}
+.stat .n{font-size:27px;font-weight:800;line-height:1.1}
+.stat .l{font-size:12.5px;color:var(--mut)}
+.stat.red .n{color:var(--red)}.stat.amber .n{color:var(--amber)}.stat.gold .n{color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(22,48,60,.05)}
+.card h2{font-size:16.5px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card h2 svg{color:var(--teal)}
+label{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:11px;font-size:15px;background:#fbfdfe;color:var(--ink);font-family:inherit}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,116,144,.15)}
+input.uncertain{border-color:var(--amber);background:#fff8ee}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--teal);color:#fff;border:0;border-radius:11px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;width:100%;margin-top:14px}
+.btn:active{background:var(--teal2)}
+.btn.sec{background:#e6f0f4;color:var(--teal2)}
+.btn.danger{background:#fdecec;color:var(--red)}
+.btn.small{width:auto;padding:8px 13px;font-size:13.5px;margin-top:0}
+.btn:disabled{opacity:.55}
+.searchbar{position:relative;margin-bottom:10px}
+.searchbar svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mut);width:19px;height:19px}
+.searchbar input{padding-left:40px;border-radius:99px;background:#fff}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.chip{flex:none;padding:7px 13px;border-radius:99px;border:1.5px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--mut);cursor:pointer}
+.chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.med{border:1px solid var(--line);border-radius:13px;padding:12px;margin-bottom:9px;background:#fff}
+.med .top{display:flex;gap:8px;align-items:baseline}
+.med .name{font-weight:700;font-size:15.5px}
+.med .gen{color:var(--mut);font-size:12.5px}
+.med .qty{margin-left:auto;text-align:right;font-weight:800;font-size:16px;color:var(--teal2);white-space:nowrap}
+.med .qty small{display:block;font-weight:600;font-size:11.5px;color:var(--mut)}
+.batch{border-top:1px dashed var(--line);margin-top:9px;padding-top:9px;font-size:13px}
+.batch .line{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--ink)}
+.batch .k{color:var(--mut)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:700}
+.pill.red{background:#fdecec;color:var(--red)}.pill.amber{background:#fff1de;color:var(--amber)}.pill.green{background:#e5f4ec;color:var(--green)}.pill.grey{background:#edf2f5;color:var(--mut)}
+.bar{height:7px;border-radius:99px;background:#e8eff3;overflow:hidden;margin-top:7px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#14b8a6,var(--teal));border-radius:99px}
+.rowbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:7px 2px calc(7px + env(safe-area-inset-bottom))}
+nav button{background:none;border:0;font-family:inherit;font-size:11px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;cursor:pointer;position:relative}
+nav button.on{color:var(--teal)}
+nav .dot{position:absolute;top:0;right:2px;background:var(--red);color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:0 6px;line-height:16px}
+.hidden{display:none!important}
+.note{font-size:13px;color:var(--mut)}
+.warn{background:#fff8ee;border:1px solid #f3ddba;color:#7a5200;border-radius:12px;padding:11px 13px;font-size:13.5px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(10,35,45,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.modal .sheet{background:#fff;width:100%;max-width:860px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.modal h2{margin:0 0 4px;font-size:17px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:60;background:var(--ink);color:#fff;padding:11px 18px;border-radius:99px;font-size:14px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:92vw;text-align:center}
+.pinwrap{min-height:100dvh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#e8f3f7,var(--bg))}
+.pincard{background:#fff;border-radius:22px;padding:30px 24px;width:100%;max-width:380px;box-shadow:0 12px 40px rgba(14,116,144,.18);text-align:center}
+.pincard .logo{margin:0 auto 12px;background:var(--teal);color:#fff;width:58px;height:58px;border-radius:16px}
+.pincard .logo svg{width:36px;height:36px}
+.pincard h1{font-size:20px;margin:0 0 4px}
+.chart{display:flex;align-items:flex-end;gap:5px;height:110px;padding-top:8px}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.chart .col i{display:block;width:100%;max-width:30px;background:linear-gradient(180deg,#2dd4bf,var(--teal));border-radius:6px 6px 2px 2px;min-height:3px}
+.chart .col span{font-size:10px;color:var(--mut)}
+@media(min-width:640px){.stats{gap:12px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ============ CONFIG — Supabase setup ke baad yahan bharein ============ */
+const CONFIG = {
+  SUPABASE_URL: "https://amnpoutvfkzfeqrwgohj.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFtbnBvdXR2Zmt6ZmVxcndnb2hqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODgzNDMsImV4cCI6MjExMzg2NDM0M30.SfNDcf3agP6nrWWKjTBaUy5X5Po8H-dDNTzIyL2SmoE",
+  SCAN_ENDPOINT: "",       // e.g. "https://xxxx.supabase.co/functions/v1/scan" (Edge Function)
+  CLINIC_NAME: "Clinic Inventory"
+};
+/* ====================================================================== */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const uid=()=>crypto.randomUUID?crypto.randomUUID():"id-"+Date.now()+"-"+Math.random().toString(36).slice(2,9);
+const today=()=>new Date().toISOString().slice(0,10);
+const fmtD=d=>{if(!d)return"—";const x=new Date(d+"T00:00:00");return x.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})};
+const daysTo=d=>Math.round((new Date(d+"T00:00:00")-new Date(today()+"T00:00:00"))/864e5);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
+async function sha256(t){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+catch(e){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+return"fb"+(h2>>>0).toString(16).padStart(8,"0")+(h1>>>0).toString(16).padStart(8,"0")}}
+const ICONS={
+ box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+ plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+ usage:'<path d="M4 19V5M4 15c3-2 5 2 8 0s5 2 8 0V5c-3 2-5-2-8 0S7 3 4 5"/>',
+ opd:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+ bill:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+ ret:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+ rec:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+ alert:'<path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17.5v.5"/>',
+ cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ down:'<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
+ cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ edit:'<path d="M16 4l4 4L8 20H4v-4z"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+ cross:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'};
+const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||""}</svg>`;
+
+/* ================= Data layer (Supabase REST ya Demo local) ================= */
+const DEMO=!CONFIG.SUPABASE_URL||!CONFIG.SUPABASE_ANON_KEY;
+let DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],settings:[]};
+const TABLES=["medicines","batches","movements","opd","bills","audit","settings"];
+async function rest(path,opts={}){
+  const r=await fetch(CONFIG.SUPABASE_URL+"/rest/v1/"+path,{...opts,headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json",Prefer:"return=representation",...(opts.headers||{})}});
+  if(!r.ok)throw new Error("Database error "+r.status+": "+(await r.text()).slice(0,200));
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+async function loadAll(){
+  if(DEMO){try{DB={...DB,...JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}")}}catch(e){} return}
+  for(const t of TABLES)DB[t]=await rest(t+"?select=*&order=created_at.asc")||[];
+}
+function saveDemo(){if(DEMO)localStorage.setItem("clinic_inv_demo",JSON.stringify(DB))}
+async function insert(t,row){DB[t].push(row);saveDemo();if(!DEMO)await rest(t,{method:"POST",body:JSON.stringify(row)});return row}
+async function update(t,id,patch){const r=DB[t].find(x=>x.id===id);if(r)Object.assign(r,patch);saveDemo();if(!DEMO)await rest(t+"?id=eq."+id,{method:"PATCH",body:JSON.stringify(patch)})}
+async function remove(t,id){DB[t]=DB[t].filter(x=>x.id!==id);saveDemo();if(!DEMO)await rest(t+"?id=eq."+id,{method:"DELETE"})}
+const setting=k=>{const s=DB.settings.find(x=>x.key===k);return s?s.value:null};
+async function setSetting(k,v){const s=DB.settings.find(x=>x.key===k);if(s)await update("settings",s.id,{value:v});else await insert("settings",{id:uid(),key:k,value:v,created_at:new Date().toISOString()})}
+async function audit(action,detail){await insert("audit",{id:uid(),action,detail,by:ROLE,at:new Date().toISOString(),created_at:new Date().toISOString()})}
+
+/* ================= State ================= */
+let ROLE=null; // 'owner' | 'employee'
+let TAB="stock", FILTER="all", QUERY="", SORT="name";
+const isOwner=()=>ROLE==="owner";
+const medById=id=>DB.medicines.find(m=>m.id===id);
+const batchesOf=mid=>DB.batches.filter(b=>b.medicine_id===mid).sort((a,b)=>a.expiry_date<b.expiry_date?-1:1);
+const stockOf=mid=>batchesOf(mid).reduce((s,b)=>s+num(b.qty_remaining),0);
+const receivedOf=mid=>batchesOf(mid).reduce((s,b)=>s+num(b.qty_received),0);
+function usageRate(mid,days=30){const from=new Date(Date.now()-days*864e5).toISOString().slice(0,10);
+  const q=DB.movements.filter(m=>m.medicine_id===mid&&(m.type==="usage"||m.type==="opd")&&m.date>=from).reduce((s,m)=>s+num(m.qty),0);return q/days}
+function daysLeft(mid){const r=usageRate(mid);return r>0?Math.floor(stockOf(mid)/r):null}
+function expiryPill(b){const d=daysTo(b.expiry_date);
+  if(d<0)return`<span class="pill red">Expired ${-d}d ago</span>`;
+  if(d<=30)return`<span class="pill red">Expires in ${d}d</span>`;
+  if(d<=90)return`<span class="pill amber">Expires in ${d}d</span>`;
+  return`<span class="pill green">OK</span>`}
+function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
+function modal(html){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div class="sheet">${html}</div>`;
+  m.addEventListener("click",e=>{if(e.target===m)m.remove()});document.body.appendChild(m);return m}
+/* ================= Login ================= */
+function renderLogin(msg=""){
+  $("#app").innerHTML=`<div class="pinwrap"><div class="pincard">
+    <div class="logo">${ic("cross")}</div><h1>${esc(CONFIG.CLINIC_NAME)}</h1>
+    <p class="note">Owner password ya Employee PIN daalein</p>
+    ${DEMO?'<div class="warn">Demo mode: database connect nahi hai, data isi phone/browser me save hoga. Pehli baar owner password set karein.</div>':""}
+    ${msg?`<div class="warn">${esc(msg)}</div>`:""}
+    <label style="text-align:left">${setting("owner_hash")?"Password / PIN":"Pehli baar: Owner password set karein"}</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••">
+    <button class="btn" id="loginBtn">Open App</button></div></div>`;
+  const go=async()=>{
+    const v=$("#pin").value.trim();if(v.length<4)return toast("Kam se kam 4 digit/character");
+    const h=await sha256(v);
+    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";await audit("setup","Owner password set");return render()}
+    if(h===setting("owner_hash")){ROLE="owner";sessionStorage.setItem("role",ROLE);return render()}
+    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";sessionStorage.setItem("role",ROLE);return render()}
+    renderLogin("Galat password/PIN. Dobara try karein.");
+  };
+  $("#loginBtn").onclick=go;$("#pin").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+}
+
+/* ================= Shell ================= */
+function counts(){
+  const exp=DB.batches.filter(b=>num(b.qty_remaining)>0&&daysTo(b.expiry_date)<0).length;
+  const soon=DB.batches.filter(b=>num(b.qty_remaining)>0&&daysTo(b.expiry_date)>=0&&daysTo(b.expiry_date)<=90).length;
+  const low=DB.medicines.filter(m=>{const d=daysLeft(m.id);return stockOf(m.id)<=0||(d!==null&&d<=num(setting("low_days")||7))}).length;
+  return{exp,soon,low};
+}
+function render(){
+  const c=counts();
+  const tabs=[["stock","Stock","box"],["receive","Receive","plus"],["usage","Usage","usage"]];
+  if(isOwner())tabs.push(["opd","OPD","opd"],["bills","Bills","bill"]);
+  tabs.push(["returns","Returns","ret"],["records","Records","rec"]);
+  if(!tabs.find(t=>t[0]===TAB))TAB="stock";
+  $("#app").innerHTML=`
+  <header><div class="row"><div class="logo">${ic("cross")}</div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines${DEMO?" · Demo mode":""}</div></div>
+    <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
+  <main>
+    <div class="stats">
+      <div class="stat red"><div class="n">${c.exp}</div><div class="l">Expired batches</div></div>
+      <div class="stat amber"><div class="n">${c.soon}</div><div class="l">Expiring in 90 days</div></div>
+      <div class="stat gold"><div class="n">${c.low}</div><div class="l">Low / out of stock</div></div>
+    </div>
+    <div id="view"></div>
+  </main>
+  <nav>${tabs.map(([id,label,icon])=>`<button data-tab="${id}" class="${TAB===id?"on":""}">${ic(icon)}${label}${id==="returns"&&(c.exp+c.soon)>0?`<span class="dot">${c.exp+c.soon}</span>`:""}</button>`).join("")}</nav>`;
+  $$("nav button").forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;render()});
+  ({stock:vStock,receive:vReceive,usage:vUsage,opd:vOPD,bills:vBills,returns:vReturns,records:vRecords}[TAB])();
+}
+
+/* ================= Stock ================= */
+function vStock(){
+  const chips=[["all","All"],["low","Low stock"],["soon","Expiring 90d"],["expired","Expired"],["out","Out of stock"]];
+  let list=DB.medicines.filter(m=>{
+    const q=QUERY.toLowerCase();
+    if(q&&!(m.name+" "+(m.generic||"")+" "+batchesOf(m.id).map(b=>b.batch_no).join(" ")).toLowerCase().includes(q))return false;
+    if(FILTER==="low"){const d=daysLeft(m.id);return stockOf(m.id)>0&&d!==null&&d<=num(setting("low_days")||7)}
+    if(FILTER==="soon")return batchesOf(m.id).some(b=>num(b.qty_remaining)>0&&daysTo(b.expiry_date)>=0&&daysTo(b.expiry_date)<=90);
+    if(FILTER==="expired")return batchesOf(m.id).some(b=>num(b.qty_remaining)>0&&daysTo(b.expiry_date)<0);
+    if(FILTER==="out")return stockOf(m.id)<=0;
+    return true});
+  list.sort((a,b)=>SORT==="expiry"?(batchesOf(a.id)[0]?.expiry_date||"9999")<(batchesOf(b.id)[0]?.expiry_date||"9999")?-1:1
+    :SORT==="days"?(daysLeft(a.id)??99999)-(daysLeft(b.id)??99999)
+    :SORT==="stock"?stockOf(a.id)-stockOf(b.id):a.name.localeCompare(b.name));
+  $("#view").innerHTML=`
+    <div class="searchbar">${ic("search")}<input id="q" placeholder="Search medicine, generic or batch no…" value="${esc(QUERY)}"></div>
+    <div class="chips">${chips.map(([id,l])=>`<button class="chip ${FILTER===id?"on":""}" data-f="${id}">${l}</button>`).join("")}
+      <select id="sort" style="width:auto;padding:7px 10px;border-radius:99px;font-size:13px;font-weight:600">
+        ${[["name","Sort: Name"],["expiry","Nearest expiry"],["days","Fewest days left"],["stock","Lowest stock"]].map(([v,l])=>`<option value="${v}" ${SORT===v?"selected":""}>${l}</option>`).join("")}
+      </select></div>
+    ${list.length?list.map(medCard).join(""):'<div class="card note">No medicines match. Receive tab se entry karein.</div>'}`;
+  $("#q").oninput=e=>{QUERY=e.target.value;const p=e.target.selectionStart;vStock();const q=$("#q");q.focus();q.setSelectionRange(p,p)};
+  $$(".chip").forEach(c=>c.onclick=()=>{FILTER=c.dataset.f;vStock()});
+  $("#sort").onchange=e=>{SORT=e.target.value;vStock()};
+  bindMedButtons();
+}
+function medCard(m){
+  const st=stockOf(m.id),rc=receivedOf(m.id),cons=rc-st,dl=daysLeft(m.id),rate=usageRate(m.id);
+  const pct=rc>0?Math.max(0,Math.min(100,st/rc*100)):0;
+  return`<div class="med"><div class="top"><div>
+      <div class="name">${esc(m.name)} ${m.strength?esc(m.strength):""}</div>
+      <div class="gen">${esc(m.generic||"")} ${m.form?"· "+esc(m.form):""} ${m.company?"· "+esc(m.company):""}${isOwner()&&m.mrp?" · MRP ₹"+esc(m.mrp):""}</div></div>
+    <div class="qty">${st} ${esc(m.unit||"")}<small>remaining · consumed ${cons} / received ${rc}</small>
+    <small>${dl!==null?dl+" days left · ":""}${rate>0?rate.toFixed(1)+"/day":""}</small></div></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    ${batchesOf(m.id).map(b=>{const bc=num(b.qty_received)-num(b.qty_remaining);return`<div class="batch"><div class="line">
+      <span><span class="k">Batch</span> <b>${esc(b.batch_no||"—")}</b></span>
+      <span><span class="k">Expiry</span> <b>${fmtD(b.expiry_date)}</b> ${expiryPill(b)}</span>
+      <span><span class="k">Stock-in</span> ${fmtD(b.receiving_date)}</span>
+      <span><span class="k">Entry</span> ${fmtD((b.entry_date||b.created_at||"").slice(0,10))}</span>
+      <span><span class="k">Qty</span> <b>${b.qty_remaining}</b> left · ${bc} consumed / ${b.qty_received} received</span>
+      ${b.supplier?`<span><span class="k">Supplier</span> ${esc(b.supplier)}</span>`:""}
+      ${isOwner()&&b.purchase_rate?`<span><span class="k">Rate</span> ₹${esc(b.purchase_rate)}</span>`:""}
+      </div>
+      ${isOwner()?`<div class="rowbtns"><button class="btn sec small" data-editbatch="${b.id}">${ic("edit")} Edit batch</button>
+      <button class="btn danger small" data-delbatch="${b.id}">${ic("trash")} Delete</button></div>`:""}
+    </div>`}).join("")}
+    ${isOwner()?`<div class="rowbtns"><button class="btn sec small" data-editmed="${m.id}">${ic("edit")} Edit medicine</button></div>`:""}
+  </div>`;
+}
+function bindMedButtons(){
+  $$("[data-editbatch]").forEach(b=>b.onclick=()=>editBatch(b.dataset.editbatch));
+  $$("[data-delbatch]").forEach(b=>b.onclick=async()=>{if(confirm("Ye batch delete karein?")){await remove("batches",b.dataset.delbatch);await audit("delete","Batch deleted");toast("Batch deleted");render()}});
+  $$("[data-editmed]").forEach(b=>b.onclick=()=>editMedicine(b.dataset.editmed));
+}
+function editBatch(id){
+  const b=DB.batches.find(x=>x.id===id),m=medById(b.medicine_id);
+  const el=modal(`<h2>Edit batch — ${esc(m.name)}</h2><p class="note">Galat expiry/quantity yahan theek karein. Saara data editable hai.</p>
+    <div class="grid2"><div><label>Batch no</label><input id="eb_batch" value="${esc(b.batch_no||"")}"></div>
+    <div><label>Expiry date</label><input id="eb_expiry" type="date" value="${b.expiry_date}"></div>
+    <div><label>Stock-in (receiving) date</label><input id="eb_recv" type="date" value="${b.receiving_date}"></div>
+    <div><label>Entry date</label><input id="eb_entry" type="date" value="${(b.entry_date||"").slice(0,10)}"></div>
+    <div><label>Quantity received</label><input id="eb_qr" type="number" step="any" value="${b.qty_received}"></div>
+    <div><label>Quantity remaining</label><input id="eb_ql" type="number" step="any" value="${b.qty_remaining}"></div>
+    <div><label>Supplier</label><input id="eb_sup" value="${esc(b.supplier||"")}"></div>
+    <div><label>Purchase rate (₹)</label><input id="eb_rate" type="number" step="any" value="${b.purchase_rate||""}"></div></div>
+    <button class="btn" id="eb_save">Save changes</button><button class="btn sec" onclick="this.closest('.modal').remove()">Cancel</button>`);
+  el.querySelector("#eb_save").onclick=async()=>{
+    await update("batches",id,{batch_no:$("#eb_batch").value.trim(),expiry_date:$("#eb_expiry").value,receiving_date:$("#eb_recv").value,
+      entry_date:$("#eb_entry").value,qty_received:num($("#eb_qr").value),qty_remaining:num($("#eb_ql").value),
+      supplier:$("#eb_sup").value.trim(),purchase_rate:num($("#eb_rate").value)||null});
+    await audit("edit","Batch edited: "+m.name+" "+b.batch_no);el.remove();toast("Saved");render()};
+}
+function editMedicine(id){
+  const m=medById(id);
+  const el=modal(`<h2>Edit medicine</h2>
+    <label>Brand name</label><input id="em_name" value="${esc(m.name)}">
+    <label>Generic / combination</label><input id="em_gen" value="${esc(m.generic||"")}">
+    <div class="grid2"><div><label>Strength</label><input id="em_str" value="${esc(m.strength||"")}"></div>
+    <div><label>Form</label><input id="em_form" value="${esc(m.form||"")}"></div>
+    <div><label>Unit</label><input id="em_unit" value="${esc(m.unit||"tablet")}"></div>
+    <div><label>Company</label><input id="em_co" value="${esc(m.company||"")}"></div>
+    <div><label>MRP (₹)</label><input id="em_mrp" type="number" step="any" value="${m.mrp||""}"></div></div>
+    <button class="btn" id="em_save">Save changes</button>
+    <button class="btn danger" id="em_del">Delete medicine (saare batch sahit)</button>
+    <button class="btn sec" onclick="this.closest('.modal').remove()">Cancel</button>`);
+  el.querySelector("#em_save").onclick=async()=>{
+    await update("medicines",id,{name:$("#em_name").value.trim(),generic:$("#em_gen").value.trim(),strength:$("#em_str").value.trim(),
+      form:$("#em_form").value.trim(),unit:$("#em_unit").value.trim(),company:$("#em_co").value.trim(),mrp:num($("#em_mrp").value)||null});
+    await audit("edit","Medicine edited: "+m.name);el.remove();toast("Saved");render()};
+  el.querySelector("#em_del").onclick=async()=>{if(!confirm("Medicine aur uske saare batch delete karein?"))return;
+    for(const b of batchesOf(id))await remove("batches",b.id);
+    await remove("medicines",id);await audit("delete","Medicine deleted: "+m.name);el.remove();toast("Deleted");render()};
+}
+/* ================= Receive + Scan ================= */
+const FORM_UNIT={Tablet:"tablet",Capsule:"capsule",Syrup:"bottle",Drops:"bottle",Injection:"vial",Cream:"tube",Powder:"sachet",Other:"tablet"};
+function vReceive(prefill={},uncertain=[]){
+  const un=f=>uncertain.includes(f)?' class="uncertain"':"";
+  $("#view").innerHTML=`
+  <div class="card"><h2>${ic("cam")} Scan strip photo</h2>
+    <p class="note">Strip ka photo kheenchein — brand, combination, MRP apne aap bhar jayega. Phir neeche cross-check karke save karein. ${CONFIG.SCAN_ENDPOINT?"":"<b>Scan abhi setup nahi hai</b> (README dekhein), tab tak manual entry karein."}</p>
+    <input type="file" id="scanFile" accept="image/*" capture="environment">
+    <button class="btn sec" id="scanBtn" ${CONFIG.SCAN_ENDPOINT?"":"disabled"}>Scan and auto-fill</button></div>
+  <div class="card"><h2>${ic("plus")} Receive medicine ${uncertain.length?"— cross-check karein":""}</h2>
+    ${uncertain.length?'<div class="warn">Peeli border wale fields scan se pakke nahi padhe gaye — khaaskar batch no aur expiry dekhkar theek karein, phir save karein.</div>':""}
+    <label>Brand name *</label><input id="r_name" list="medlist" value="${esc(prefill.name||"")}"${un("name")} placeholder="e.g. PCM">
+    <datalist id="medlist">${DB.medicines.map(m=>`<option value="${esc(m.name)}">`).join("")}</datalist>
+    <label>Generic / combination</label><input id="r_gen" value="${esc(prefill.generic||"")}"${un("generic")} placeholder="e.g. Paracetamol">
+    <div class="grid2">
+      <div><label>Strength</label><input id="r_str" value="${esc(prefill.strength||"")}"${un("strength")} placeholder="500 mg"></div>
+      <div><label>Form</label><select id="r_form">${Object.keys(FORM_UNIT).map(f=>`<option ${prefill.form===f?"selected":""}>${f}</option>`).join("")}</select></div>
+      <div><label>Unit</label><input id="r_unit" value="${esc(prefill.unit||"tablet")}"></div>
+      <div><label>Company</label><input id="r_co" value="${esc(prefill.company||"")}"${un("company")}></div>
+      <div><label>MRP (₹)</label><input id="r_mrp" type="number" step="any" value="${prefill.mrp||""}"${un("mrp")}></div>
+      <div><label>Batch no *</label><input id="r_batch" value="${esc(prefill.batch_no||"")}"${un("batch_no")}></div>
+      <div><label>Quantity *</label><input id="r_qty" type="number" step="any" placeholder="Example: 500"></div>
+      <div><label>Expiry date *</label><input id="r_expiry" type="date" value="${prefill.expiry_date||""}"${un("expiry_date")}></div>
+      <div><label>Stock-in (receiving) date</label><input id="r_recv" type="date" value="${today()}" max="${today()}"></div>
+      <div><label>Supplier</label><input id="r_sup" value="${esc(prefill.supplier||"")}"></div>
+      ${isOwner()?`<div><label>Purchase rate (₹)</label><input id="r_rate" type="number" step="any"></div>`:""}
+    </div>
+    <button class="btn" id="r_save">Save entry</button></div>`;
+  $("#r_form").onchange=e=>{$("#r_unit").value=FORM_UNIT[e.target.value]};
+  $("#r_name").onchange=e=>{const m=DB.medicines.find(x=>x.name.toLowerCase()===e.target.value.trim().toLowerCase());
+    if(m){$("#r_gen").value=m.generic||"";$("#r_str").value=m.strength||"";$("#r_unit").value=m.unit||"tablet";$("#r_co").value=m.company||"";$("#r_mrp").value=m.mrp||""}};
+  const sb=$("#scanBtn");if(sb)sb.onclick=()=>scanImage($("#scanFile").files[0],"strip");
+  $("#r_save").onclick=async()=>{
+    const name=$("#r_name").value.trim(),qty=num($("#r_qty").value),expiry=$("#r_expiry").value,batch=$("#r_batch").value.trim();
+    if(!name||qty<=0||!expiry||!batch)return toast("Name, batch, quantity aur expiry zaroori hai");
+    let m=DB.medicines.find(x=>x.name.toLowerCase()===name.toLowerCase()&&(x.strength||"")=== $("#r_str").value.trim());
+    if(!m){m={id:uid(),name,generic:$("#r_gen").value.trim(),strength:$("#r_str").value.trim(),form:$("#r_form").value,
+      unit:$("#r_unit").value.trim()||"tablet",company:$("#r_co").value.trim(),mrp:num($("#r_mrp").value)||null,created_at:new Date().toISOString()};
+      await insert("medicines",m)}
+    await insert("batches",{id:uid(),medicine_id:m.id,batch_no:batch,receiving_date:$("#r_recv").value||today(),expiry_date:expiry,
+      qty_received:qty,qty_remaining:qty,supplier:$("#r_sup").value.trim(),
+      purchase_rate:isOwner()?num($("#r_rate")?.value)||null:null,entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});
+    await audit("receive",`${name} batch ${batch} qty ${qty}`);toast("Entry saved");TAB="stock";render()};
+}
+async function scanImage(file,kind){
+  if(!file)return toast("Pehle photo chunein");
+  toast("Scan ho raha hai…");
+  const b64=await new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.readAsDataURL(file)});
+  try{
+    const r=await fetch(CONFIG.SCAN_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",
+      ...(CONFIG.SUPABASE_ANON_KEY?{Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,apikey:CONFIG.SUPABASE_ANON_KEY}:{})},
+      body:JSON.stringify({kind,image_base64:b64,mime:file.type})});
+    if(!r.ok)throw new Error("Scan failed "+r.status);
+    const data=await r.json();
+    if(kind==="strip")vReceive(data.fields||{},data.uncertain||[]);
+    else showBillLines(data);
+  }catch(e){toast(e.message+" — manual entry karein")}
+}
+
+/* ================= Usage (FEFO) ================= */
+async function deductFEFO(mid,qty,type,date,note){
+  let left=qty;const moves=[];
+  for(const b of batchesOf(mid)){
+    if(left<=0)break;const avail=num(b.qty_remaining);if(avail<=0)continue;
+    if(daysTo(b.expiry_date)<0)continue; // expired batch se nahi katega
+    const take=Math.min(avail,left);left-=take;
+    await update("batches",b.id,{qty_remaining:avail-take});
+    moves.push({id:uid(),medicine_id:mid,batch_id:b.id,type,qty:take,date,note:note||"",created_by:ROLE,created_at:new Date().toISOString()});
+  }
+  for(const mv of moves)await insert("movements",mv);
+  return left; // bachi hui jo stock me nahi thi
+}
+function vUsage(){
+  const recent=DB.movements.filter(m=>m.type==="usage"||m.type==="opd").slice(-15).reverse();
+  $("#view").innerHTML=`
+  <div class="card"><h2>${ic("usage")} Daily usage (khapat)</h2>
+    <p class="note">Dawa pehle short-expiry batch se kategi (FEFO). Expired batch se nahi kategi.</p>
+    <label>Medicine</label><select id="u_med">${DB.medicines.map(m=>`<option value="${m.id}">${esc(m.name)} ${esc(m.strength||"")} — stock ${stockOf(m.id)} ${esc(m.unit||"")}</option>`).join("")}</select>
+    <div class="grid2"><div><label>Quantity used</label><input id="u_qty" type="number" step="any"></div>
+    <div><label>Date</label><input id="u_date" type="date" value="${today()}" max="${today()}"></div></div>
+    <button class="btn" id="u_save">Save usage</button></div>
+  <div class="card"><h2>${ic("chart")} Consumption — last 14 days</h2><div class="chart" id="uchart"></div></div>
+  <div class="card"><h2>${ic("rec")} Recent usage</h2>
+    ${recent.length?`<table><tr><th>Date</th><th>Medicine</th><th>Qty</th><th>Type</th></tr>
+    ${recent.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${esc(medById(m.medicine_id)?.name||"—")}</td><td>${m.qty}</td><td>${m.type==="opd"?"OPD":"Usage"}</td></tr>`).join("")}</table>`:'<p class="note">Abhi koi usage entry nahi.</p>'}</div>`;
+  const days=[...Array(14)].map((_,i)=>new Date(Date.now()-(13-i)*864e5).toISOString().slice(0,10));
+  const vals=days.map(d=>DB.movements.filter(m=>(m.type==="usage"||m.type==="opd")&&m.date===d).reduce((s,m)=>s+num(m.qty),0));
+  const mx=Math.max(...vals,1);
+  $("#uchart").innerHTML=days.map((d,i)=>`<div class="col"><i style="height:${Math.max(3,vals[i]/mx*82)}px" title="${vals[i]}"></i><span>${d.slice(8)}</span></div>`).join("");
+  $("#u_save").onclick=async()=>{
+    const mid=$("#u_med").value,qty=num($("#u_qty").value);
+    if(!mid||qty<=0)return toast("Medicine aur quantity chunein");
+    const left=await deductFEFO(mid,qty,"usage",$("#u_date").value||today());
+    await audit("usage",`${medById(mid).name} qty ${qty}`);
+    toast(left>0?`Stock kam tha — ${left} nahi kat payi`:"Usage saved");render()};
+}
+/* ================= OPD Register (owner only) ================= */
+function vOPD(){
+  const t=today(),month=t.slice(0,7);
+  const sum=f=>DB.opd.filter(f).reduce((s,o)=>s+num(o.amount),0);
+  $("#view").innerHTML=`
+  <div class="stats" style="grid-template-columns:1fr 1fr">
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date===t)}</div><div class="l">Aaj ka collection (${DB.opd.filter(o=>o.date===t).length} patient)</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date.startsWith(month))}</div><div class="l">Is month ka collection</div></div></div>
+  <div class="card"><h2>${ic("opd")} New patient entry</h2>
+    <div class="grid2"><div><label>Patient name *</label><input id="o_name"></div>
+    <div><label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10"></div></div>
+    <div id="o_hist" class="note" style="margin-top:6px"></div>
+    <label>Medicine given</label><select id="o_med"><option value="">— koi dawa nahi —</option>
+      ${DB.medicines.map(m=>`<option value="${m.id}">${esc(m.name)} ${esc(m.strength||"")} — stock ${stockOf(m.id)}</option>`).join("")}</select>
+    <div class="grid2"><div><label>Quantity</label><input id="o_qty" type="number" step="any"></div>
+    <div><label>Amount received (₹) *</label><input id="o_amt" type="number" step="any"></div>
+    <div><label>Date</label><input id="o_date" type="date" value="${t}" max="${t}"></div></div>
+    <button class="btn" id="o_save">Save patient entry</button>
+    <p class="note">Dawa stock se apne aap kat jayegi (FEFO). Ye tab sirf owner ko dikhta hai.</p></div>
+  <div class="card"><h2>${ic("search")} Patient history</h2>
+    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Naam ya mobile number se search"></div>
+    <div id="o_list"></div></div>`;
+  const showList=q=>{
+    const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
+    $("#o_list").innerHTML=rows.length?`<table><tr><th>Date</th><th>Patient</th><th>Medicine</th><th>Amount</th></tr>
+      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span></td>
+      <td>${(o.items||[]).map(i=>esc(i.name)+" × "+i.qty).join("<br>")||"—"}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
+      :'<p class="note">Koi record nahi mila.</p>'};
+  showList("");
+  $("#o_q").oninput=e=>showList(e.target.value);
+  $("#o_mobile").oninput=e=>{const v=e.target.value.trim();
+    const prev=DB.opd.filter(o=>o.mobile===v&&v.length>=10);
+    $("#o_hist").textContent=prev.length?`Purana patient: ${prev[prev.length-1].patient_name} · ${prev.length} baar aa chuka hai`:"";
+    if(prev.length&&!$("#o_name").value)$("#o_name").value=prev[prev.length-1].patient_name};
+  $("#o_save").onclick=async()=>{
+    const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),mid=$("#o_med").value,qty=num($("#o_qty").value);
+    if(!name)return toast("Patient ka naam zaroori hai");
+    const items=[];
+    if(mid&&qty>0){const left=await deductFEFO(mid,qty,"opd",$("#o_date").value||t,name);
+      items.push({medicine_id:mid,name:medById(mid).name,qty:qty-left});
+      if(left>0)toast(`Stock kam tha — ${left} nahi kat payi`)}
+    await insert("opd",{id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date:$("#o_date").value||t,
+      amount:amt,items,created_by:ROLE,created_at:new Date().toISOString()});
+    await audit("opd",`${name} ₹${amt}`);toast("Patient entry saved");render()};
+}
+
+/* ================= Bills (upload + match) ================= */
+function vBills(){
+  $("#view").innerHTML=`
+  <div class="card"><h2>${ic("bill")} Upload supplier bill</h2>
+    <p class="note">Bill ki photo ya soft copy upload karein. App bill padhkar lines nikalega, phir aap cross-check karke entry kar sakte hain aur maujooda entry se match bhi hoga. ${CONFIG.SCAN_ENDPOINT?"":"<b>Bill reading abhi setup nahi hai</b> (README dekhein) — tab tak lines haath se jodein."}</p>
+    <input type="file" id="billFile" accept="image/*,.pdf">
+    <button class="btn sec" id="billScan" ${CONFIG.SCAN_ENDPOINT?"":"disabled"}>Read bill</button>
+    <button class="btn sec" id="billManual">Lines haath se jodein</button>
+    <div id="billLines"></div></div>
+  <div class="card"><h2>${ic("rec")} Saved bills</h2>
+    ${DB.bills.length?`<table><tr><th>Date</th><th>Supplier</th><th>Bill no</th><th>Lines</th><th>Status</th></tr>
+    ${DB.bills.slice().reverse().map(b=>`<tr><td>${fmtD(b.date)}</td><td>${esc(b.supplier||"—")}</td><td>${esc(b.bill_no||"—")}</td><td>${(b.lines||[]).length}</td><td>${esc(b.status||"")}</td></tr>`).join("")}</table>`:'<p class="note">Abhi koi bill save nahi.</p>'}</div>`;
+  $("#billManual").onclick=()=>showBillLines({supplier:"",bill_no:"",date:today(),lines:[{name:"",batch_no:"",expiry_date:"",qty:"",rate:""}]});
+  const bs=$("#billScan");if(bs)bs.onclick=()=>scanImage($("#billFile").files[0],"bill");
+}
+function matchLine(l){
+  const m=DB.medicines.find(x=>x.name.toLowerCase()===String(l.name||"").trim().toLowerCase());
+  if(!m)return{tag:'<span class="pill amber">Nayi dawa — entry nahi hai</span>'};
+  const b=batchesOf(m.id).find(x=>x.batch_no===l.batch_no);
+  if(!b)return{tag:'<span class="pill amber">Batch entry me nahi</span>'};
+  const diffs=[];
+  if(num(l.qty)!==num(b.qty_received))diffs.push(`qty bill ${l.qty} / entry ${b.qty_received}`);
+  if(l.rate&&b.purchase_rate&&num(l.rate)!==num(b.purchase_rate))diffs.push(`rate bill ₹${l.rate} / entry ₹${b.purchase_rate}`);
+  if(l.expiry_date&&l.expiry_date!==b.expiry_date)diffs.push(`expiry bill ${fmtD(l.expiry_date)} / entry ${fmtD(b.expiry_date)}`);
+  return diffs.length?{tag:`<span class="pill red">Farak: ${esc(diffs.join("; "))}</span>`}:{tag:'<span class="pill green">Match ✓</span>'};
+}
+function showBillLines(data){
+  TAB="bills";if(!$("#billLines"))render();
+  const lines=data.lines&&data.lines.length?data.lines:[{name:"",batch_no:"",expiry_date:"",qty:"",rate:""}];
+  $("#billLines").innerHTML=`
+    <div class="grid2" style="margin-top:12px"><div><label>Supplier</label><input id="bl_sup" value="${esc(data.supplier||"")}"></div>
+    <div><label>Bill no</label><input id="bl_no" value="${esc(data.bill_no||"")}"></div>
+    <div><label>Bill date</label><input id="bl_date" type="date" value="${data.date||today()}"></div></div>
+    <div id="bl_rows">${lines.map((l,i)=>billRow(l,i)).join("")}</div>
+    <button class="btn sec" id="bl_add">+ Ek line aur</button>
+    <button class="btn" id="bl_save">Cross-check ke baad entry karein + bill save karein</button>
+    <p class="note">Jo line pehle se match hai wo dobara entry nahi hogi. Nayi lines ki stock entry ban jayegi.</p>`;
+  const bind=()=>{$$("#bl_rows .bl_name").forEach((inp,i)=>inp.oninput=()=>refreshMatch(i));
+    $$("#bl_rows input").forEach(inp=>inp.oninput=()=>refreshMatch(+inp.closest("[data-row]").dataset.row))};
+  const refreshMatch=i=>{const l=readBillRow(i);const el=$(`[data-match="${i}"]`);if(el)el.innerHTML=matchLine(l).tag};
+  bind();lines.forEach((_,i)=>refreshMatch(i));
+  $("#bl_add").onclick=()=>{const i=$$("#bl_rows [data-row]").length;
+    $("#bl_rows").insertAdjacentHTML("beforeend",billRow({name:"",batch_no:"",expiry_date:"",qty:"",rate:""},i));bind()};
+  $("#bl_save").onclick=async()=>{
+    const rows=$$("#bl_rows [data-row]").map((_,i)=>readBillRow(i)).filter(l=>l.name&&num(l.qty)>0);
+    if(!rows.length)return toast("Kam se kam ek sahi line chahiye");
+    let added=0,skipped=0;
+    for(const l of rows){
+      let m=DB.medicines.find(x=>x.name.toLowerCase()===l.name.toLowerCase());
+      if(m&&batchesOf(m.id).some(b=>b.batch_no===l.batch_no&&num(b.qty_received)===num(l.qty))){skipped++;continue}
+      if(!m){m={id:uid(),name:l.name,generic:l.generic||"",strength:l.strength||"",form:"Tablet",unit:"tablet",company:"",mrp:null,created_at:new Date().toISOString()};await insert("medicines",m)}
+      await insert("batches",{id:uid(),medicine_id:m.id,batch_no:l.batch_no||"—",receiving_date:$("#bl_date").value||today(),
+        expiry_date:l.expiry_date||today(),qty_received:num(l.qty),qty_remaining:num(l.qty),supplier:$("#bl_sup").value.trim(),
+        purchase_rate:num(l.rate)||null,entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});added++;
+    }
+    await insert("bills",{id:uid(),supplier:$("#bl_sup").value.trim(),bill_no:$("#bl_no").value.trim(),date:$("#bl_date").value||today(),
+      lines:rows,status:`${added} entry, ${skipped} match/skip`,created_at:new Date().toISOString()});
+    await audit("bill",`Bill ${$("#bl_no").value} — ${added} entry, ${skipped} skip`);
+    toast(`Bill save: ${added} nayi entry, ${skipped} pehle se match`);render()};
+}
+const billRow=(l,i)=>`<div data-row="${i}" style="border-top:1px dashed var(--line);padding-top:8px;margin-top:8px">
+  <div class="grid2"><div><label>Medicine</label><input class="bl_name" value="${esc(l.name||"")}"></div>
+  <div><label>Batch no</label><input class="bl_batch" value="${esc(l.batch_no||"")}"></div>
+  <div><label>Expiry</label><input class="bl_expiry" type="date" value="${l.expiry_date||""}"></div>
+  <div><label>Qty</label><input class="bl_qty" type="number" step="any" value="${l.qty||""}"></div>
+  <div><label>Rate (₹)</label><input class="bl_rate" type="number" step="any" value="${l.rate||""}"></div></div>
+  <div data-match="${i}" style="margin-top:6px"></div></div>`;
+function readBillRow(i){const r=$(`[data-row="${i}"]`);if(!r)return{};
+  return{name:r.querySelector(".bl_name").value.trim(),batch_no:r.querySelector(".bl_batch").value.trim(),
+    expiry_date:r.querySelector(".bl_expiry").value,qty:r.querySelector(".bl_qty").value,rate:r.querySelector(".bl_rate").value}}
+
+/* ================= Returns / reorder ================= */
+function vReturns(){
+  const win=num(setting("return_days")||90);
+  const rows=DB.batches.filter(b=>num(b.qty_remaining)>0&&daysTo(b.expiry_date)<=win)
+    .sort((a,b)=>a.expiry_date<b.expiry_date?-1:1);
+  const bySup={};rows.forEach(b=>{(bySup[b.supplier||"—"]??=[]).push(b)});
+  const reorder=DB.medicines.map(m=>{const dl=daysLeft(m.id),rate=usageRate(m.id);
+    const target=num(setting("target_days")||30);
+    return{m,dl,need:rate>0?Math.max(0,Math.ceil(rate*target-stockOf(m.id))):0}})
+    .filter(x=>x.dl!==null&&x.dl<=num(setting("low_days")||7)&&x.need>0);
+  $("#view").innerHTML=`
+  <div class="card"><h2>${ic("ret")} Expiry return list (agle ${win} din)</h2>
+    ${rows.length?Object.entries(bySup).map(([sup,bs])=>`<h3 style="margin:12px 0 4px;font-size:14.5px">Supplier: ${esc(sup)}</h3>
+      <table><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty left</th></tr>
+      ${bs.map(b=>`<tr><td>${esc(medById(b.medicine_id)?.name||"—")}</td><td>${esc(b.batch_no)}</td><td>${fmtD(b.expiry_date)} ${expiryPill(b)}</td><td>${b.qty_remaining}</td></tr>`).join("")}</table>`).join("")
+      :'<p class="note">Return ke liye kuch nahi hai.</p>'}
+    ${rows.length?`<button class="btn sec" id="retShare">WhatsApp par bhejne layak list copy karein</button>`:""}</div>
+  <div class="card"><h2>${ic("box")} Reorder suggestion</h2>
+    ${reorder.length?`<table><tr><th>Medicine</th><th>Stock</th><th>Days left</th><th>Order qty</th></tr>
+      ${reorder.map(x=>`<tr><td>${esc(x.m.name)}</td><td>${stockOf(x.m.id)}</td><td>${x.dl}</td><td><b>${x.need}</b> ${esc(x.m.unit||"")}</td></tr>`).join("")}</table>`
+      :'<p class="note">Abhi kuch order karne ki zaroorat nahi.</p>'}</div>`;
+  const rs=$("#retShare");if(rs)rs.onclick=()=>{
+    const txt="Expiry return list:\n"+rows.map(b=>`${medById(b.medicine_id)?.name} | Batch ${b.batch_no} | Expiry ${fmtD(b.expiry_date)} | Qty ${b.qty_remaining} | Supplier ${b.supplier||"-"}`).join("\n");
+    navigator.clipboard?.writeText(txt);toast("List copy ho gayi — WhatsApp me paste karein")};
+}
+
+/* ================= Records / export / import / settings ================= */
+function downloadCSV(name,rows){
+  const csv=rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=name;a.click();
+}
+function vRecords(){
+  const stockVal=isOwner()?DB.batches.reduce((s,b)=>s+num(b.qty_remaining)*num(b.purchase_rate),0):0;
+  $("#view").innerHTML=`
+  ${isOwner()?`<div class="card"><h2>${ic("chart")} Stock value</h2>
+    <div style="font-size:26px;font-weight:800;color:var(--teal2)">₹${Math.round(stockVal).toLocaleString("en-IN")}</div>
+    <p class="note">Purchase rate ke hisaab se kul stock ki keemat. Sirf owner ko dikhta hai.</p></div>`:""}
+  <div class="card"><h2>${ic("down")} Data export (backup)</h2>
+    <div class="rowbtns"><button class="btn sec small" id="x_stock">Stock CSV</button>
+    <button class="btn sec small" id="x_batch">Batch / Expiry CSV</button>
+    <button class="btn sec small" id="x_use">Consumption CSV</button>
+    ${isOwner()?'<button class="btn sec small" id="x_opd">OPD CSV</button>':""}</div></div>
+  ${isOwner()?`<div class="card"><h2>${ic("plus")} Import medicines (CSV)</h2>
+    <p class="note">Purani app se Stock/Batch CSV export karke yahan import karein. Column naam: name,generic,strength,form,unit,company,mrp,batch_no,receiving_date,expiry_date,qty,supplier,rate</p>
+    <input type="file" id="impFile" accept=".csv"><button class="btn sec" id="impBtn">Import karein</button></div>
+  <div class="card"><h2>${ic("rec")} Alert settings</h2>
+    <div class="grid2"><div><label>Low-stock alert (days)</label><input id="s_low" type="number" value="${setting("low_days")||7}"></div>
+    <div><label>Supplier lead time (days)</label><input id="s_lead" type="number" value="${setting("lead_days")||3}"></div>
+    <div><label>Target stock (days)</label><input id="s_target" type="number" value="${setting("target_days")||30}"></div>
+    <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div></div>
+    <button class="btn" id="s_save">Save settings</button></div>
+  <div class="card"><h2>${ic("opd")} Employee PIN</h2>
+    <p class="note">Employee sirf Stock, Receive aur Usage dekhega — rate, OPD, bill aur delete nahi. ${setting("employee_hash")?"PIN set hai.":"PIN set nahi hai."}</p>
+    <label>Naya 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
+    <button class="btn sec" id="s_pinbtn">PIN set karein</button></div>`:""}
+  <div class="card"><h2>${ic("rec")} History (audit)</h2>
+    ${DB.audit.length?`<table><tr><th>Time</th><th>Kaam</th><th>Detail</th><th>By</th></tr>
+    ${DB.audit.slice(-25).reverse().map(a=>`<tr><td>${new Date(a.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td><td>${esc(a.by||"")}</td></tr>`).join("")}</table>`:'<p class="note">Abhi koi history nahi.</p>'}
+    <button class="btn danger" id="logout">Logout</button></div>`;
+  $("#x_stock").onclick=()=>downloadCSV("stock.csv",[["name","generic","strength","form","unit","received","consumed","remaining","days_left"],
+    ...DB.medicines.map(m=>[m.name,m.generic,m.strength,m.form,m.unit,receivedOf(m.id),receivedOf(m.id)-stockOf(m.id),stockOf(m.id),daysLeft(m.id)??""])]);
+  $("#x_batch").onclick=()=>downloadCSV("batch-expiry.csv",[["name","generic","strength","form","unit","company","mrp","batch_no","receiving_date","entry_date","expiry_date","qty_received","qty_remaining","supplier","rate"],
+    ...DB.batches.map(b=>{const m=medById(b.medicine_id)||{};return[m.name,m.generic,m.strength,m.form,m.unit,m.company,m.mrp,b.batch_no,b.receiving_date,(b.entry_date||"").slice(0,10),b.expiry_date,b.qty_received,b.qty_remaining,b.supplier,b.purchase_rate]})]);
+  $("#x_use").onclick=()=>downloadCSV("consumption.csv",[["date","medicine","qty","type"],
+    ...DB.movements.map(m=>[m.date,medById(m.medicine_id)?.name,m.qty,m.type])]);
+  const xo=$("#x_opd");if(xo)xo.onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","medicine","amount"],
+    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,(o.items||[]).map(i=>i.name+" x"+i.qty).join("; "),o.amount])]);
+  $("#logout").onclick=()=>{ROLE=null;sessionStorage.removeItem("role");renderLogin()};
+  if(!isOwner())return;
+  $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
+    await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);toast("Settings saved");render()};
+  $("#s_pinbtn").onclick=async()=>{const v=$("#s_pin").value.trim();
+    if(!/^\d{6}$/.test(v))return toast("PIN 6 digit ka hona chahiye");
+    await setSetting("employee_hash",await sha256(v));await audit("pin","Employee PIN set");toast("Employee PIN set ho gaya")};
+  $("#impBtn").onclick=()=>importCSV($("#impFile").files[0]);
+}
+async function importCSV(file){
+  if(!file)return toast("CSV file chunein");
+  const text=await file.text();
+  const lines=text.trim().split(/\r?\n/);const head=lines[0].split(",").map(h=>h.trim().toLowerCase().replace(/"/g,""));
+  const idx=k=>head.indexOf(k);let added=0;
+  const parseRow=line=>{const out=[];let cur="",q=false;for(const ch of line){if(ch==='"')q=!q;else if(ch===","&&!q){out.push(cur);cur=""}else cur+=ch}out.push(cur);return out.map(s=>s.trim().replace(/^"|"$/g,""))};
+  for(const line of lines.slice(1)){
+    if(!line.trim())continue;const c=parseRow(line);
+    const name=c[idx("name")];if(!name)continue;
+    let m=DB.medicines.find(x=>x.name.toLowerCase()===name.toLowerCase()&&(x.strength||"")===(c[idx("strength")]||""));
+    if(!m){m={id:uid(),name,generic:c[idx("generic")]||"",strength:c[idx("strength")]||"",form:c[idx("form")]||"Tablet",
+      unit:c[idx("unit")]||"tablet",company:c[idx("company")]||"",mrp:num(c[idx("mrp")])||null,created_at:new Date().toISOString()};
+      await insert("medicines",m)}
+    const qty=num(c[idx("qty")]>=0?c[idx("qty")]:c[idx("qty_remaining")]);
+    await insert("batches",{id:uid(),medicine_id:m.id,batch_no:c[idx("batch_no")]||"—",
+      receiving_date:c[idx("receiving_date")]||today(),expiry_date:c[idx("expiry_date")]||today(),
+      qty_received:num(c[idx("qty_received")])||qty,qty_remaining:qty,supplier:c[idx("supplier")]||"",
+      purchase_rate:num(c[idx("rate")])||null,entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});
+    added++;
+  }
+  await audit("import",added+" batch CSV se import");toast(added+" entry import ho gayi");render();
+}
+
+/* ================= Boot ================= */
+(async()=>{
+  try{await loadAll()}catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Database connect nahi hua</h1><p class="note">${esc(e.message)}</p><p class="note">CONFIG me Supabase URL/key check karein, ya dono khali karke demo mode chalaye.</p></div></div>`;return}
+  ROLE=sessionStorage.getItem("role");
+  if(ROLE&&(ROLE==="employee"&&!setting("employee_hash")))ROLE=null;
+  if(ROLE)render();else renderLogin();
+})();
+</script>
+</body>
+</html>
