@@ -81,6 +81,23 @@ th{color:var(--mut);font-size:12px}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
 .chart .col i{display:block;width:100%;max-width:30px;background:linear-gradient(180deg,#2dd4bf,var(--teal));border-radius:6px 6px 2px 2px;min-height:3px}
 .chart .col span{font-size:10px;color:var(--mut)}
+
+.opdrow{border:1px solid var(--line);border-radius:13px;padding:10px 12px 12px;margin-top:10px;background:#fbfdfe;position:relative}
+.opdrow .rm{position:absolute;top:6px;right:8px;background:none;border:0;font-size:19px;line-height:1;color:var(--mut);cursor:pointer;padding:4px 6px}
+.opdgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.medwrap{position:relative}
+.medlist{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(22,48,60,.16);max-height:264px;overflow:auto}
+.medlist button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;font-family:inherit;font-size:14.5px;color:var(--ink);cursor:pointer}
+.medlist button:last-child{border-bottom:0}
+.medlist button:active{background:#e6f0f4}
+.medlist .sub{color:var(--mut);font-size:12.5px}
+.medlist .none{padding:10px 12px;color:var(--mut);font-size:13.5px}
+.fuchips{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 8px}
+.fuitem{border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-top:9px;background:#fbfdfe}
+.fuitem .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.fuitem .acts{margin-left:auto;display:flex;gap:12px;font-size:13px;font-weight:700}
+.fuitem .acts a{color:var(--teal2);text-decoration:none}
+.fusub{font-size:12.5px;font-weight:700;color:var(--mut);margin-top:12px;text-transform:uppercase;letter-spacing:.4px}
 @media(min-width:640px){.stats{gap:12px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}}
 </style>
 </head>
@@ -408,10 +425,79 @@ function vUsage(){
     toast(left>0?`Stock kam tha — ${left} nahi kat payi`:"Usage saved");render()};
 }
 /* ================= OPD Register (owner only) ================= */
+const DOSE_PER_DAY={OD:1,BD:2,TDS:3,QID:4,HS:1,SOS:1};
+function opdItemText(i){
+  const med=i.medicine_id?medById(i.medicine_id):null;
+  const name=i.name+(med&&med.strength&&!String(i.name).includes(med.strength)?" "+med.strength:"");
+  const bits=[];
+  if(i.dose)bits.push(i.dose);
+  if(i.days)bits.push(i.days+" days");
+  return name+" ×"+i.qty+(bits.length?" ("+bits.join(", ")+")":"");
+}
+const addDaysISO=(base,n)=>{const d=new Date((base||today())+"T00:00:00");d.setDate(d.getDate()+n);
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function fuPill(o){
+  if(!o.follow_up_date)return"";
+  const d=daysTo(o.follow_up_date);
+  if(d<0)return`<span class="pill red">${-d} din late</span>`;
+  if(d===0)return`<span class="pill red">Aaj due</span>`;
+  if(d<=7)return`<span class="pill amber">${d} din me</span>`;
+  return`<span class="pill grey">${fmtD(o.follow_up_date)}</span>`;
+}
+function opdCD(o){ /* complaint / diagnosis lines, purane record me khali */
+  const bits=[];
+  if(o.complaint)bits.push(`<span class="note">Complaint: ${esc(o.complaint)}</span>`);
+  if(o.diagnosis)bits.push(`<span class="note">Diagnosis: ${esc(o.diagnosis)}</span>`);
+  return bits.join("<br>");
+}
+/* Follow-up reminder: har patient ka sirf sabse naya record gina jata hai,
+   taaki wapas aa chuke patient ka purana follow-up dobara na dikhe. */
+function followUpsDue(){
+  const latest={};
+  for(const o of DB.opd){
+    const k=(o.mobile&&o.mobile.length>=10)?"m:"+o.mobile:"n:"+String(o.patient_name||"").toLowerCase();
+    const cur=latest[k];
+    if(!cur||String(o.date)>String(cur.date)||(o.date===cur.date&&String(o.created_at||"")>String(cur.created_at||"")))latest[k]=o;
+  }
+  return Object.values(latest)
+    .filter(o=>o.follow_up_date&&daysTo(o.follow_up_date)<=7)
+    .sort((a,b)=>a.follow_up_date<b.follow_up_date?-1:1);
+}
+function fuCard(){
+  const list=followUpsDue();
+  if(!list.length)return"";
+  const due=list.filter(o=>daysTo(o.follow_up_date)<=0),soon=list.filter(o=>daysTo(o.follow_up_date)>0);
+  const item=o=>{
+    const mob=String(o.mobile||"").replace(/\D/g,"");
+    const intl=mob.length===10?"91"+mob:mob;
+    return`<div class="fuitem"><div class="top"><b>${esc(o.patient_name)}</b>${fuPill(o)}
+      ${mob?`<span class="acts"><a href="tel:${intl}">Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener">WhatsApp</a></span>`:""}</div>
+      <div class="note">Follow-up: <b>${fmtD(o.follow_up_date)}</b>${mob?" · "+esc(o.mobile):""} · Last visit ${fmtD(o.date)}</div>
+      ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}</div>`};
+  return`<div class="card"><h2>${ic("cal")} Follow-up due (${list.length})</h2>
+    ${due.length?`<div class="fusub">Aaj / overdue</div>${due.map(item).join("")}`:""}
+    ${soon.length?`<div class="fusub">Aane wale 7 din</div>${soon.map(item).join("")}`:""}</div>`;
+}
+/* Naye column (complaint/diagnosis/follow_up_date) database me na hon to bhi
+   entry save ho jaye — pehle poora row, column-missing error par bina unke. */
+async function insertOPD(row){
+  DB.opd.push(row);saveDemo();
+  if(DEMO)return true;
+  try{await rest("opd",{method:"POST",body:JSON.stringify(row)});return true}
+  catch(e){
+    if(!/complaint|diagnosis|follow_up_date|PGRST204|schema cache/i.test(e.message)){
+      DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e;
+    }
+    const{complaint,diagnosis,follow_up_date,...base}=row;
+    try{await rest("opd",{method:"POST",body:JSON.stringify(base)});return false}
+    catch(e2){DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e2}
+  }
+}
 function vOPD(){
   const t=today(),month=t.slice(0,7);
   const sum=f=>DB.opd.filter(f).reduce((s,o)=>s+num(o.amount),0);
   $("#view").innerHTML=`
+  ${fuCard()}
   <div class="stats" style="grid-template-columns:1fr 1fr">
     <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date===t)}</div><div class="l">Aaj ka collection (${DB.opd.filter(o=>o.date===t).length} patient)</div></div>
     <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date.startsWith(month))}</div><div class="l">Is month ka collection</div></div></div>
@@ -419,38 +505,117 @@ function vOPD(){
     <div class="grid2"><div><label>Patient name *</label><input id="o_name"></div>
     <div><label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10"></div></div>
     <div id="o_hist" class="note" style="margin-top:6px"></div>
-    <label>Medicine given</label><select id="o_med"><option value="">— koi dawa nahi —</option>
-      ${DB.medicines.map(m=>`<option value="${m.id}">${esc(m.name)} ${esc(m.strength||"")} — stock ${stockOf(m.id)}</option>`).join("")}</select>
-    <div class="grid2"><div><label>Quantity</label><input id="o_qty" type="number" step="any"></div>
-    <div><label>Amount received (₹) *</label><input id="o_amt" type="number" step="any"></div>
+    <div class="grid2"><div><label>Complaint (shikayat)</label><input id="o_complaint" placeholder="Bukhar, khansi 3 din se"></div>
+    <div><label>Diagnosis</label><input id="o_diagnosis" placeholder="Viral fever"></div></div>
+    <label>Medicines given</label>
+    <div id="o_rows"></div>
+    <button class="btn sec" id="o_add" type="button">+ Add medicine</button>
+    <div class="grid2"><div><label>Amount received (₹) *</label><input id="o_amt" type="number" step="any"></div>
     <div><label>Date</label><input id="o_date" type="date" value="${t}" max="${t}"></div></div>
+    <label>Follow-up date (patient ko wapas kab bulana hai)</label>
+    <div class="fuchips" id="o_fuchips">
+      ${[[3,"3 din"],[5,"5 din"],[7,"7 din"],[15,"15 din"],[30,"1 mahina"]].map(([n,l])=>`<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
+      <button type="button" class="chip" data-fu="0">No follow-up</button>
+    </div>
+    <input id="o_fu" type="date">
     <button class="btn" id="o_save">Save patient entry</button>
-    <p class="note">Dawa stock se apne aap kat jayegi (FEFO). Ye tab sirf owner ko dikhta hai.</p></div>
+    <p class="note">Dawa ka naam type karte hi matching dawaaiyan dikhengi — tap karke chunein. Dose (BD/TDS) aur days bharne par quantity apne aap bhar jayegi, haath se badal bhi sakte hain. Follow-up date bharne par patient due hone par upar reminder me dikhega. Dawa stock se apne aap kat jayegi (FEFO). Ye tab sirf owner ko dikhta hai.</p></div>
   <div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Naam ya mobile number se search"></div>
     <div id="o_list"></div></div>`;
+  const rowsEl=$("#o_rows");
+  function addRow(){
+    const row=document.createElement("div");row.className="opdrow";row.dataset.mid="";
+    row.innerHTML=`
+      <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">×</button>
+      <label style="margin-top:0">Medicine</label>
+      <div class="medwrap"><input class="o_medq" placeholder="Dawa ka naam type karein…" autocomplete="off">
+      <div class="medlist hidden"></div></div>
+      <div class="opdgrid">
+        <div><label>Dose</label><select class="o_dose"><option value="">—</option>${Object.keys(DOSE_PER_DAY).map(d=>`<option>${d}</option>`).join("")}</select></div>
+        <div><label>Days</label><input class="o_days" type="number" step="any" min="0"></div>
+        <div><label>Quantity</label><input class="o_qty" type="number" step="any" min="0"></div>
+      </div>`;
+    rowsEl.appendChild(row);
+    const q=row.querySelector(".o_medq"),list=row.querySelector(".medlist"),
+          dose=row.querySelector(".o_dose"),days=row.querySelector(".o_days"),qty=row.querySelector(".o_qty");
+    let qtyManual=false;
+    const autoQty=()=>{const per=DOSE_PER_DAY[dose.value],d=num(days.value);
+      if(per&&d>0&&!qtyManual)qty.value=per*d};
+    dose.onchange=autoQty;days.oninput=autoQty;
+    qty.oninput=()=>{qtyManual=qty.value!==""};
+    const showMatches=()=>{
+      const kw=q.value.trim().toLowerCase();
+      if(!kw){list.classList.add("hidden");list.innerHTML="";return}
+      const hits=DB.medicines.filter(m=>(m.name+" "+(m.strength||"")+" "+(m.generic||"")+" "+(m.form||"")).toLowerCase().includes(kw))
+        .sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12);
+      list.innerHTML=hits.length?hits.map(m=>`<button type="button" data-mid="${m.id}"><b>${esc(m.name)} ${esc(m.strength||"")}</b> <span class="sub">${esc(m.form||"")} · stock ${stockOf(m.id)} ${esc(m.unit||"")}</span></button>`).join("")
+        :'<div class="none">Koi dawa match nahi hui</div>';
+      list.classList.remove("hidden");
+      list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+        const m=medById(b.dataset.mid);row.dataset.mid=m.id;
+        q.value=m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":"");
+        list.classList.add("hidden");dose.focus()});
+    };
+    q.oninput=()=>{row.dataset.mid="";showMatches()};
+    q.onfocus=showMatches;
+    q.onblur=()=>setTimeout(()=>list.classList.add("hidden"),180);
+    row.querySelector(".rm").onclick=()=>{row.remove();if(!rowsEl.children.length)addRow()};
+    return row;
+  }
+  addRow();
+  $("#o_add").onclick=()=>{const r=addRow();r.querySelector(".o_medq").focus()};
+  const fuInput=$("#o_fu"),fuChips=$$("#o_fuchips .chip");
+  const markFu=()=>{const base=$("#o_date").value||t;
+    fuChips.forEach(c=>c.classList.toggle("on",num(c.dataset.fu)>0&&fuInput.value===addDaysISO(base,num(c.dataset.fu))))};
+  fuChips.forEach(c=>c.onclick=()=>{const n=num(c.dataset.fu);
+    fuInput.value=n>0?addDaysISO($("#o_date").value||t,n):"";markFu()});
+  fuInput.onchange=markFu;
+  $("#o_date").onchange=markFu;
   const showList=q=>{
-    const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
+    const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
     $("#o_list").innerHTML=rows.length?`<table><tr><th>Date</th><th>Patient</th><th>Medicine</th><th>Amount</th></tr>
-      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span></td>
-      <td>${(o.items||[]).map(i=>esc(i.name)+" × "+i.qty).join("<br>")||"—"}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
+      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span>${opdCD(o)?"<br>"+opdCD(o):""}${o.follow_up_date?`<br><span class="note">Follow-up: ${fmtD(o.follow_up_date)}</span> ${fuPill(o)}`:""}</td>
+      <td>${(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>")||"—"}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
       :'<p class="note">Koi record nahi mila.</p>'};
   showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
   $("#o_mobile").oninput=e=>{const v=e.target.value.trim();
     const prev=DB.opd.filter(o=>o.mobile===v&&v.length>=10);
-    $("#o_hist").textContent=prev.length?`Purana patient: ${prev[prev.length-1].patient_name} · ${prev.length} baar aa chuka hai`:"";
-    if(prev.length&&!$("#o_name").value)$("#o_name").value=prev[prev.length-1].patient_name};
+    const last=prev[prev.length-1];
+    $("#o_hist").innerHTML=prev.length?`Purana patient: <b>${esc(last.patient_name)}</b> · ${prev.length} baar aa chuka hai · Last visit ${fmtD(last.date)}${last.complaint?" · Complaint: "+esc(last.complaint):""}${last.diagnosis?" · Diagnosis: "+esc(last.diagnosis):""}${last.follow_up_date?" · Follow-up: "+fmtD(last.follow_up_date):""}`:"";
+    if(prev.length&&!$("#o_name").value)$("#o_name").value=last.patient_name};
   $("#o_save").onclick=async()=>{
-    const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),mid=$("#o_med").value,qty=num($("#o_qty").value);
+    const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),date=$("#o_date").value||t;
     if(!name)return toast("Patient ka naam zaroori hai");
-    const items=[];
-    if(mid&&qty>0){const left=await deductFEFO(mid,qty,"opd",$("#o_date").value||t,name);
-      items.push({medicine_id:mid,name:medById(mid).name,qty:qty-left});
-      if(left>0)toast(`Stock kam tha — ${left} nahi kat payi`)}
-    await insert("opd",{id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date:$("#o_date").value||t,
-      amount:amt,items,created_by:ROLE,created_at:new Date().toISOString()});
-    await audit("opd",`${name} ₹${amt}`);toast("Patient entry saved");render()};
+    const picked=[];
+    for(const row of rowsEl.querySelectorAll(".opdrow")){
+      const mid=row.dataset.mid,qty=num(row.querySelector(".o_qty").value),
+            dose=row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
+            typed=row.querySelector(".o_medq").value.trim();
+      if(!mid&&!typed&&qty<=0)continue;
+      if(!mid)return toast("Dawa list se tap karke chunein: "+typed);
+      if(qty<=0)return toast(medById(mid).name+" ki quantity bharein");
+      picked.push({mid,qty,dose,days});
+    }
+    const items=[],short=[];
+    for(const p of picked){
+      const left=await deductFEFO(p.mid,p.qty,"opd",date,name);
+      const med=medById(p.mid);
+      items.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-left,
+        ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{})});
+      if(left>0)short.push(`${med.name} ${left} kam`);
+    }
+    const complaint=$("#o_complaint").value.trim(),diagnosis=$("#o_diagnosis").value.trim(),
+          followUp=$("#o_fu").value||"";
+    const fullSaved=await insertOPD({id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date,
+      amount:amt,items,
+      ...(complaint?{complaint}:{}),...(diagnosis?{diagnosis}:{}),...(followUp?{follow_up_date:followUp}:{}),
+      created_by:ROLE,created_at:new Date().toISOString()});
+    await audit("opd",`${name} ₹${amt}`+(diagnosis?" · "+diagnosis:"")+(items.length?" · "+items.map(opdItemText).join("; "):"")+(followUp?" · follow-up "+followUp:""));
+    toast(short.length?`Stock kam tha — ${short.join(", ")} nahi kat payi`
+      :fullSaved?"Patient entry saved"
+      :"Patient entry saved — complaint/follow-up database setup ke baad save hoga");render()};
 }
 
 /* ================= Bills (upload + match) ================= */
@@ -589,8 +754,8 @@ function vRecords(){
     ...DB.batches.map(b=>{const m=medById(b.medicine_id)||{};return[m.name,m.generic,m.strength,m.form,m.unit,m.company,m.mrp,b.batch_no,b.receiving_date,(b.entry_date||"").slice(0,10),b.expiry_date,b.qty_received,b.qty_remaining,b.supplier,b.purchase_rate]})]);
   $("#x_use").onclick=()=>downloadCSV("consumption.csv",[["date","medicine","qty","type"],
     ...DB.movements.map(m=>[m.date,medById(m.medicine_id)?.name,m.qty,m.type])]);
-  const xo=$("#x_opd");if(xo)xo.onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","medicine","amount"],
-    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,(o.items||[]).map(i=>i.name+" x"+i.qty).join("; "),o.amount])]);
+  const xo=$("#x_opd");if(xo)xo.onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date"],
+    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||""])]);
   $("#logout").onclick=()=>{ROLE=null;sessionStorage.removeItem("role");renderLogin()};
   if(!isOwner())return;
   $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
