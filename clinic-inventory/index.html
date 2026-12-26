@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clinic Inventory</title>
 <meta name="theme-color" content="#0e7490">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clinic Inventory">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e7490'/%3E%3Cpath d='M26 14h12v12h12v12H38v12H26V38H14V26h12z' fill='white'/%3E%3C/svg%3E">
 <style>
 :root{--teal:#0e7490;--teal2:#155e75;--bg:#eef4f7;--card:#fff;--ink:#16303c;--mut:#5b7280;--line:#dbe7ed;--red:#c62828;--amber:#e07b00;--gold:#9a7b00;--green:#1e7d46;--radius:16px}
@@ -110,6 +116,72 @@ th{color:var(--mut);font-size:12px}
 .photoviewer .imgwrap{flex:1;overflow:auto;display:grid;place-items:center}
 .photoviewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#fff}
 @media(min-width:640px){.stats{gap:12px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}}
+
+/* ===== Native-app feel: page apni jagah fix, sirf content scroll ===== */
+html,body{width:100%;max-width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{height:100dvh;max-width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#app::-webkit-scrollbar{display:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input,select,textarea{font-size:16px;min-width:0;max-width:100%}
+img,svg,video,canvas{max-width:100%}
+button,a,.chip,.photothumb{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{transition:transform .08s ease,background-color .12s ease,opacity .12s ease}
+button:active,.chip:active,.photothumb:active{transform:scale(.97)}
+nav button:active{transform:scale(.94)}
+header{padding-top:calc(14px + env(safe-area-inset-top))}
+header .row,main,.card,.med,.batch,.opdrow,.fuitem,.modal .sheet{min-width:0;max-width:100%}
+header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo,.badge{flex:none}
+main{width:100%;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid2,.opdgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opdgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid2>*,.grid3>*,.opdgrid>*,.stats>*,.med .top>*,.fuitem .top>*,.rowbtns>*,.photoprev>*{min-width:0}
+.chips{flex-wrap:wrap;overflow:visible}
+.med .name,.med .gen,.batch,.fuitem,.note,.warn{overflow-wrap:anywhere}
+.med .qty{flex:none}
+table{table-layout:fixed}
+th,td{overflow-wrap:anywhere;word-break:break-word}
+nav{width:100%;max-width:100%;padding-left:max(2px,env(safe-area-inset-left));padding-right:max(2px,env(safe-area-inset-right))}
+nav button{flex:1 1 0;min-width:0;padding-left:2px;padding-right:2px;white-space:nowrap}
+nav button svg{flex:none}
+.modal .sheet{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.medlist{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.toast{width:max-content;max-width:calc(100vw - 32px);overflow-wrap:anywhere}
+.photopick .btn{min-width:min(150px,100%)}
+.photoprev img{flex:none}
+.pinwrap{min-height:100%;width:100%;max-width:100%}
+@media(max-width:380px){.opdgrid{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{font-size:10px}header h1{font-size:17px}.badge{padding:4px 8px}}
+
+.backbtn{flex:none;width:40px;height:40px;border:0;border-radius:11px;background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer;font-family:inherit}
+.backbtn:disabled{opacity:.38;cursor:default}
+.backbtn:not(:disabled):active{transform:scale(.93);background:rgba(255,255,255,.28)}
+.confirmbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.confirmbtns .btn{margin-top:0}
+
+/* ===== High-end icon system: ek style, ek motai, retina saaf ===== */
+svg.ic{width:21px;height:21px;stroke-width:1.75;shape-rendering:geometricPrecision}
+.card h2 svg.ic{width:20px;height:20px;color:var(--teal)}
+.btn svg.ic{width:19px;height:19px;flex:none}
+.btn.small svg.ic{width:16.5px;height:16.5px}
+.searchbar svg.ic{width:19px;height:19px}
+.logo svg.ic{fill:#fff;stroke:none}
+nav button{border-radius:13px;margin:0 1px}
+nav button svg.ic{width:23px;height:23px}
+nav button.on{background:rgba(14,116,144,.11);color:var(--teal2)}
+nav button.on svg.ic{stroke-width:2.15}
+.backbtn svg.ic{width:22px;height:22px;stroke-width:2}
+.opdrow .rm{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;color:var(--mut)}
+.opdrow .rm svg.ic{width:17px;height:17px}
+.opdrow .rm:active{background:#fdecec;color:var(--red)}
+.photoviewer .close{display:grid;place-items:center}
+.photoviewer .close svg.ic{width:19px;height:19px;stroke-width:2}
+.fuitem .acts a{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;background:#fff}
+.fuitem .acts a svg.ic{width:15.5px;height:15.5px}
+.fuitem .acts a:active{background:#e6f0f4;transform:scale(.96)}
+.pill svg.ic{width:12px;height:12px;vertical-align:-1.5px;stroke-width:2.4}
 </style>
 </head>
 <body>
@@ -121,6 +193,9 @@ const CONFIG = {
   SUPABASE_URL: "https://amnpoutvfkzfeqrwgohj.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFtbnBvdXR2Zmt6ZmVxcndnb2hqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODgzNDMsImV4cCI6MjExMzg2NDM0M30.SfNDcf3agP6nrWWKjTBaUy5X5Po8H-dDNTzIyL2SmoE",
   SCAN_ENDPOINT: "",       // e.g. "https://xxxx.supabase.co/functions/v1/scan" (Edge Function)
+  // Khali chhodein to SUPABASE_URL se apne aap banega:
+  // https://<project>.supabase.co/functions/v1/prescription-photo
+  PRESCRIPTION_PHOTO_ENDPOINT: "",
   CLINIC_NAME: "Clinic Inventory"
 };
 /* ====================================================================== */
@@ -136,23 +211,28 @@ catch(e){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<t.length;i++){const c=t.c
 h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
 return"fb"+(h2>>>0).toString(16).padStart(8,"0")+(h1>>>0).toString(16).padStart(8,"0")}}
 const ICONS={
- box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+ box:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
  plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
- usage:'<path d="M4 19V5M4 15c3-2 5 2 8 0s5 2 8 0V5c-3 2-5-2-8 0S7 3 4 5"/>',
- opd:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
- bill:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
- ret:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
- rec:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
- search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
- alert:'<path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17.5v.5"/>',
- cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
- down:'<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
- cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
- edit:'<path d="M16 4l4 4L8 20H4v-4z"/>',
- trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
- cross:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
- chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'};
-const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||""}</svg>`;
+ usage:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+ opd:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+ bill:'<path d="M5 3h14a1 1 0 0 1 1 1v17l-2.3-1.6L15.4 21l-2.3-1.6L10.8 21l-2.3-1.6L6.2 21 4 19.4V4a1 1 0 0 1 1-1z"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4.5"/>',
+ ret:'<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
+ rec:'<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/>',
+ alert:'<path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+ cal:'<rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 17.5h.01M12 17.5h.01"/>',
+ down:'<path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19.5h16"/>',
+ cam:'<path d="M4 8h2.6l1.8-2.6A1 1 0 0 1 9.2 5h5.6a1 1 0 0 1 .8.4L17.4 8H20a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/>',
+ edit:'<path d="M17 3.5a2.1 2.1 0 0 1 3 3L8.5 18 4 19.5 5.5 15z"/><path d="m14.5 6 3.5 3.5"/>',
+ trash:'<path d="M4 6.5h16"/><path d="M9.5 6V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/><path d="M6 6.5l.9 13a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9l.9-13"/><path d="M10 11v6M14 11v6"/>',
+ cross:'<path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/>',
+ chart:'<path d="M3.5 3.5v17h17"/><path d="M8 16.5v-5M12.5 16.5V8M17 16.5v-8"/>',
+ back:'<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+ close:'<path d="M6 6l12 12M18 6L6 18"/>',
+ phone:'<path d="M5 3.5h4l1.5 4.5-2.3 1.8a13 13 0 0 0 6 6L16 13.5l4.5 1.5v4a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 3 5.7 2 2 0 0 1 5 3.5z"/>',
+ whatsapp:'<path d="M21 11.8a8.8 8.8 0 0 1-12.9 7.8L3 21l1.5-4.9A8.8 8.8 0 1 1 21 11.8z"/><path d="M9 8.8c.2 2.7 2.5 5 5.2 5.2l.8-1.6 2 .8c-.2 1.2-1 1.8-2.1 1.7-3.9-.4-7.1-3.6-7.5-7.5-.1-1.1.5-1.9 1.7-2.1l.8 2z"/>',
+ check:'<path d="m4.5 12.5 5 5 10-11"/>'};
+const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[n]||""}</svg>`;
 
 /* ================= Data layer (Supabase REST ya Demo local) ================= */
 const DEMO=!CONFIG.SUPABASE_URL||!CONFIG.SUPABASE_ANON_KEY;
@@ -185,7 +265,9 @@ async function audit(action,detail){await insert("audit",{id:uid(),action,detail
 
 /* ================= State ================= */
 let ROLE=null; // 'owner' | 'employee'
+let AUTH_SECRET=""; // sirf page ki memory me; storage me kabhi save nahi hota
 let TAB="stock", FILTER="all", QUERY="", SORT="name";
+let NAV_STACK=["stock"], FORM_BASELINE="", NAV_READY=false, NAV_BUSY=false;
 const isOwner=()=>ROLE==="owner";
 const medById=id=>DB.medicines.find(m=>m.id===id);
 const batchesOf=mid=>DB.batches.filter(b=>b.medicine_id===mid).sort((a,b)=>a.expiry_date<b.expiry_date?-1:1);
@@ -200,8 +282,70 @@ function expiryPill(b){const d=daysTo(b.expiry_date);
   if(d<=90)return`<span class="pill amber">Expires in ${d}d</span>`;
   return`<span class="pill green">OK</span>`}
 function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
-function modal(html){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div class="sheet">${html}</div>`;
-  m.addEventListener("click",e=>{if(e.target===m)m.remove()});document.body.appendChild(m);return m}
+function modal(html,skipCapture=false){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div class="sheet">${html}</div>`;
+  m.addEventListener("click",async e=>{if(e.target!==m||m.classList.contains("confirmleave"))return;
+    if(formDirty()&&!(await confirmLeave()))return;m.remove();captureBaseline()});
+  document.body.appendChild(m);if(!skipCapture)captureBaseline();return m}
+/* ===== In-app back: header button + phone back/swipe ===== */
+function formSnapshot(){
+  return [...document.querySelectorAll("#view input,#view select,#view textarea,.modal:not(.confirmleave) input,.modal:not(.confirmleave) select,.modal:not(.confirmleave) textarea")]
+    .filter(el=>!["q","sort","pin"].includes(el.id))
+    .map(el=>el.id+"="+(el.type==="file"?(el.files?.length||0):el.type==="checkbox"||el.type==="radio"?el.checked:el.value)).join("|");
+}
+function captureBaseline(){FORM_BASELINE=formSnapshot()}
+function formDirty(){return !!FORM_BASELINE&&formSnapshot()!==FORM_BASELINE}
+function confirmLeave(){
+  return new Promise(resolve=>{
+    const m=modal(`<h2>Form bhara hua hai</h2><p class="note">Back jaane se bhari hui jaankari chali jayegi. Kya aap pakka back jana chahte hain?</p>
+      <div class="confirmbtns"><button class="btn sec" id="stayBtn">Yahin rahen</button><button class="btn danger" id="leaveBtn">Haan, back jayen</button></div>`,true);
+    m.classList.add("confirmleave");
+    m.querySelector("#stayBtn").onclick=()=>{m.remove();resolve(false)};
+    m.querySelector("#leaveBtn").onclick=()=>{m.remove();resolve(true)};
+  });
+}
+async function closeTopOverlay(){
+  const viewer=document.querySelector(".photoviewer");
+  if(viewer){viewer.remove();return true}
+  const list=document.querySelector(".medlist:not(.hidden)");
+  if(list){list.remove();return true}
+  const sheets=[...document.querySelectorAll(".modal:not(.confirmleave)")];
+  const sheet=sheets[sheets.length-1];
+  if(sheet){
+    if(formDirty()&&!(await confirmLeave()))return "cancelled";
+    sheet.remove();captureBaseline();return true;
+  }
+  return false;
+}
+async function goTab(tab){
+  if(NAV_BUSY)return;
+  if(tab===TAB){$("#app")?.scrollTo?.({top:0,behavior:"smooth"});return}
+  NAV_BUSY=true;
+  try{
+    if(formDirty()&&!(await confirmLeave()))return;
+    TAB=tab;NAV_STACK.push(tab);
+    try{history.pushState({clinicTab:tab},"")}catch(e){}
+    render();$("#app")?.scrollTo?.(0,0);
+  }finally{NAV_BUSY=false}
+}
+async function handleBack(){
+  if(NAV_BUSY)return;
+  NAV_BUSY=true;
+  try{
+    const closed=await closeTopOverlay();
+    if(closed)return;
+    if(NAV_STACK.length<=1){toast("Aap pehle screen par hain");return}
+    if(formDirty()&&!(await confirmLeave()))return;
+    NAV_STACK.pop();TAB=NAV_STACK[NAV_STACK.length-1]||"stock";
+    render();$("#app")?.scrollTo?.(0,0);
+  }finally{NAV_BUSY=false}
+}
+window.addEventListener("popstate",()=>{
+  if(!ROLE)return;
+  // Phone back par app band na ho: turant ek aur history entry rakhkar
+  // faisla app ke andar hi hota hai (overlay band / pichla tab / chetaavni).
+  try{history.pushState({clinicTab:TAB},"")}catch(e){}
+  handleBack();
+});
 /* ================= Login ================= */
 function renderLogin(msg=""){
   $("#app").innerHTML=`<div class="pinwrap"><div class="pincard">
@@ -215,9 +359,9 @@ function renderLogin(msg=""){
   const go=async()=>{
     const v=$("#pin").value.trim();if(v.length<4)return toast("Kam se kam 4 digit/character");
     const h=await sha256(v);
-    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
-    if(h===setting("owner_hash")){ROLE="owner";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
-    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
+    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";AUTH_SECRET=v;sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
+    if(h===setting("owner_hash")){ROLE="owner";AUTH_SECRET=v;sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
+    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";AUTH_SECRET=v;sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
     renderLogin("Galat password/PIN. Dobara try karein.");
   };
   $("#loginBtn").onclick=go;$("#pin").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
@@ -237,8 +381,9 @@ function render(){
   if(isOwner())tabs.push(["bills","Bills","bill"]);
   tabs.push(["returns","Returns","ret"],["records","Records","rec"]);
   if(!tabs.find(t=>t[0]===TAB))TAB="stock";
+  if(!NAV_READY){NAV_READY=true;NAV_STACK=[TAB];try{history.pushState({clinicTab:TAB},"")}catch(e){}}
   $("#app").innerHTML=`
-  <header><div class="row"><div class="logo">${ic("cross")}</div>
+  <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
     <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
@@ -250,8 +395,10 @@ function render(){
     <div id="view"></div>
   </main>
   <nav>${tabs.map(([id,label,icon])=>`<button data-tab="${id}" class="${TAB===id?"on":""}">${ic(icon)}${label}${id==="returns"&&(c.exp+c.soon)>0?`<span class="dot">${c.exp+c.soon}</span>`:""}</button>`).join("")}</nav>`;
-  $$("nav button").forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;render()});
+  $$("nav button").forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
+  const bb=$("#backBtn");if(bb)bb.onclick=()=>{if(NAV_STACK.length>1||document.querySelector(".modal,.photoviewer"))history.back()};
   ({stock:vStock,receive:vReceive,usage:vUsage,opd:vOPD,bills:vBills,returns:vReturns,records:vRecords}[TAB])();
+  captureBaseline();
 }
 
 /* ================= Stock ================= */
@@ -390,7 +537,7 @@ function vReceive(prefill={},uncertain=[]){
     await insert("batches",{id:uid(),medicine_id:m.id,batch_no:batch,receiving_date:$("#r_recv").value||today(),expiry_date:expiry,
       qty_received:qty,qty_remaining:qty,supplier:$("#r_sup").value.trim(),
       purchase_rate:isOwner()?num($("#r_rate")?.value)||null:null,entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});
-    await audit("receive",`${name} batch ${batch} qty ${qty}`);toast("Entry saved");TAB="stock";render()};
+    await audit("receive",`${name} batch ${batch} qty ${qty}`);toast("Entry saved");TAB="stock";NAV_STACK=["stock"];render()};
 }
 async function scanImage(file,kind){
   if(!file)return toast("Pehle photo chunein");
@@ -471,31 +618,136 @@ function opdCD(o){ /* complaint / diagnosis lines, purane record me khali */
   return bits.join("<br>");
 }
 
-const PRESCRIPTION_BUCKET="prescriptions";
-function prescriptionPhotoUrl(path){
-  if(!path)return"";
-  const v=String(path);
-  if(/^(data:|blob:|https?:\/\/)/i.test(v))return v;
-  return CONFIG.SUPABASE_URL+"/storage/v1/object/public/"+PRESCRIPTION_BUCKET+"/"+v.split("/").map(encodeURIComponent).join("/");
+/* Prescription photo ab private bucket me rehti hai. Browser seedha
+   storage URL nahi banata; upload aur dekhna dono Edge Function se hote
+   hain, jo server par password/PIN jaanch kar kuch der ka signed link
+   deta hai. Photo dekhna sirf owner ko hai. */
+const prescriptionPhotoEndpoint=()=>CONFIG.PRESCRIPTION_PHOTO_ENDPOINT||
+  (CONFIG.SUPABASE_URL?CONFIG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/prescription-photo":"");
+const signedPhotoCache=new Map(); // opd_id -> {url,until}
+async function credentialForPhoto(ownerOnly=false){
+  if(AUTH_SECRET)return AUTH_SECRET;
+  // Page refresh ke baad role yaad rehta hai, password nahi. Photo ke
+  // liye usi waqt dobara manga jata hai aur sirf memory me rakha jata hai.
+  return await new Promise(resolve=>{
+    const m=modal(`<h2>Prescription photo</h2>
+      <p class="note">${ownerOnly?"Photo dekhne ke liye owner password daalein.":"Photo upload ke liye apna password/PIN daalein."}</p>
+      <label>${ownerOnly?"Owner password":"Password / PIN"}</label>
+      <input id="photo_cred" type="password" autocomplete="current-password" placeholder="••••••">
+      <button class="btn" id="photo_cred_ok">Continue</button>
+      <button class="btn sec" id="photo_cred_cancel">Cancel</button>`);
+    const done=v=>{m.remove();resolve(v)};
+    m.querySelector("#photo_cred_cancel").onclick=()=>done("");
+    m.querySelector("#photo_cred_ok").onclick=async()=>{
+      const v=m.querySelector("#photo_cred").value.trim();
+      if(!v)return toast(ownerOnly?"Owner password daalein":"Password/PIN daalein");
+      const h=await sha256(v);
+      const ok=ownerOnly?h===setting("owner_hash")
+        :(isOwner()?h===setting("owner_hash"):h===setting("employee_hash"));
+      if(!ok)return toast(ownerOnly?"Owner password sahi nahi hai":"Password/PIN sahi nahi hai");
+      AUTH_SECRET=v;done(v);
+    };
+    m.querySelector("#photo_cred").addEventListener("keydown",e=>{
+      if(e.key==="Enter")m.querySelector("#photo_cred_ok").click()});
+    setTimeout(()=>m.querySelector("#photo_cred").focus(),50);
+  });
+}
+async function prescriptionPhotoFunction(payload){
+  const endpoint=prescriptionPhotoEndpoint();
+  if(!endpoint)throw new Error("Secure photo setup pending");
+  let r;
+  try{
+    r=await fetch(endpoint,{method:"POST",
+      headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},
+      body:JSON.stringify(payload)});
+  }catch(e){throw new Error("Secure photo setup pending: function nahi mila")}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok){
+    if(r.status===404)throw new Error("Secure photo setup pending: function deploy nahi hai");
+    throw new Error(data.error||("Secure photo error "+r.status));
+  }
+  return data;
 }
 function prescriptionThumb(o,small=false){
   if(!o||!o.prescription_photo)return"";
-  const url=prescriptionPhotoUrl(o.prescription_photo);
-  return`<button type="button" class="photothumb" data-prescription-photo="${esc(o.prescription_photo)}" title="Prescription photo badi dekhein"><img src="${esc(url)}" alt="Prescription photo" loading="lazy"><span>${small?"Photo":"Prescription"}</span></button>`;
+  if(DEMO&&/^(data:|blob:)/i.test(String(o.prescription_photo))){
+    return`<button type="button" class="photothumb" data-prescription-demo="1" data-opd-id="${esc(o.id)}" title="Prescription photo badi dekhein"><img src="${esc(o.prescription_photo)}" alt="Prescription photo" loading="lazy"><span>${small?"Photo":"Prescription"}</span></button>`;
+  }
+  if(!isOwner())return""; // employee photo upload kar sakta hai, dekh nahi sakta
+  return`<button type="button" class="photothumb" data-prescription-photo="1" data-opd-id="${esc(o.id)}" title="Prescription photo badi dekhein"><span>${small?"Photo":"Prescription"}</span></button>`;
 }
-function openPrescriptionPhoto(path){
-  if(!path)return;
+async function hydratePrescriptionThumbs(){
+  // Refresh ke baad password memory me na ho to apne aap modal na khule;
+  // thumbnail par tap karne par password manga jayega.
+  if(DEMO||!isOwner()||!AUTH_SECRET)return;
+  const buttons=$$("[data-prescription-photo][data-opd-id]");
+  const ids=[...new Set(buttons.map(b=>b.dataset.opdId).filter(Boolean))];
+  if(!ids.length)return;
+  const now=Date.now(),missing=[];
+  for(const id of ids){
+    const hit=signedPhotoCache.get(id);
+    if(hit&&hit.until>now+5000)paintPrescriptionThumb(id,hit.url);
+    else missing.push(id);
+  }
+  if(!missing.length)return;
+  try{
+    const credential=await credentialForPhoto(true);
+    if(!credential)return;
+    const data=await prescriptionPhotoFunction({action:"view_many",credential,opd_ids:missing.slice(0,50)});
+    const until=Date.now()+Math.max(30,num(data.expires_in)||120)*1000;
+    for(const [id,url] of Object.entries(data.urls||{})){
+      signedPhotoCache.set(id,{url,until});
+      paintPrescriptionThumb(id,url);
+    }
+  }catch(e){
+    // Thumbnail na aaye to bhi button rahega; tap par asal wajah dikhegi.
+  }
+}
+function paintPrescriptionThumb(id,url){
+  $$(`[data-prescription-photo][data-opd-id="${CSS.escape(id)}"]`).forEach(b=>{
+    if(b.querySelector("img"))return;
+    const img=document.createElement("img");
+    img.src=url;img.alt="Prescription photo";img.loading="lazy";
+    b.prepend(img);
+  });
+}
+async function openPrescriptionPhoto(opdId){
+  if(!opdId||!isOwner())return;
   const old=document.querySelector(".photoviewer");if(old)old.remove();
   const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Prescription photo");
-  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Band karein">×</button></div><div class="imgwrap"><img src="${esc(prescriptionPhotoUrl(path))}" alt="Prescription photo"></div>`;
+  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Band karein">${ic("close")}</button></div><div class="imgwrap"><p style="color:#fff">Secure photo khul rahi hai…</p></div>`;
+  const close=()=>v.remove();
+  v.querySelector(".close").onclick=close;
+  v.addEventListener("click",e=>{if(e.target===v||e.target.classList.contains("imgwrap"))close()});
+  document.body.appendChild(v);
+  try{
+    const credential=await credentialForPhoto(true);
+    if(!credential){close();return}
+    const data=await prescriptionPhotoFunction({action:"view",credential,opd_id:opdId});
+    if(!data.url)throw new Error("Photo ka secure link nahi mila");
+    signedPhotoCache.set(opdId,{url:data.url,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
+    v.querySelector(".imgwrap").innerHTML=`<img src="${esc(data.url)}" alt="Prescription photo">`;
+    paintPrescriptionThumb(opdId,data.url);
+  }catch(e){
+    v.querySelector(".imgwrap").innerHTML=`<p style="color:#fff;text-align:center">${esc(e.message||"Photo nahi khuli")}<br><span style="opacity:.8">Secure setup ke baad photo yahin khulegi.</span></p>`;
+  }
+}
+function openDemoPrescriptionPhoto(opdId){
+  const row=DB.opd.find(o=>o.id===opdId);
+  if(!row||!/^(data:|blob:)/i.test(String(row.prescription_photo||"")))return;
+  const old=document.querySelector(".photoviewer");if(old)old.remove();
+  const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Prescription photo");
+  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Band karein">${ic("close")}</button></div><div class="imgwrap"><img src="${esc(row.prescription_photo)}" alt="Prescription photo"></div>`;
   const close=()=>v.remove();
   v.querySelector(".close").onclick=close;
   v.addEventListener("click",e=>{if(e.target===v||e.target.classList.contains("imgwrap"))close()});
   document.body.appendChild(v);
 }
 document.addEventListener("click",e=>{
-  const b=e.target.closest?e.target.closest("[data-prescription-photo]"):null;
-  if(b)openPrescriptionPhoto(b.dataset.prescriptionPhoto);
+  const b=e.target.closest?e.target.closest("[data-prescription-photo],[data-prescription-demo]"):null;
+  if(!b)return;
+  if(b.dataset.prescriptionDemo)openDemoPrescriptionPhoto(b.dataset.opdId);
+  else openPrescriptionPhoto(b.dataset.opdId);
 });
 async function compressPrescriptionPhoto(file){
   if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Photo file chunein");
@@ -527,23 +779,29 @@ function blobToDataUrl(blob){
 }
 async function uploadPrescriptionPhoto(blob,opdId,date){
   if(DEMO)return blobToDataUrl(blob);
-  const path=(date||today())+"/"+opdId+"-"+uid()+".jpg";
-  const r=await fetch(CONFIG.SUPABASE_URL+"/storage/v1/object/"+PRESCRIPTION_BUCKET+"/"+path,{
-    method:"POST",
-    headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"image/jpeg","x-upsert":"false"},
-    body:blob
+  const credential=await credentialForPhoto(false);
+  if(!credential)throw new Error("Secure photo setup pending: password/PIN nahi diya");
+  const dataUrl=await blobToDataUrl(blob);
+  const image_base64=String(dataUrl).split(",")[1]||"";
+  const data=await prescriptionPhotoFunction({
+    action:"upload",credential,opd_id:opdId,date:date||today(),
+    image_base64,mime:"image/jpeg"
   });
-  if(!r.ok)throw new Error("Photo upload error "+r.status+": "+(await r.text()).slice(0,200));
-  return path;
+  if(!data.path)throw new Error("Secure photo setup pending: photo save nahi hui");
+  return data.path;
 }
 async function savePrescriptionPhotoPath(row,path){
-  if(DEMO){row.prescription_photo=path;
+  // Asal record me path Edge Function pehle hi save kar deta hai.
+  // Yahan sirf screen wali copy update hoti hai; browser storage ya
+  // opd table me photo ke liye seedha kuch nahi likhta.
+  if(DEMO){
+    row.prescription_photo=path;
     if(isOwner())saveDemo();
     else{try{const all=JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}");
       const rec=(all.opd||[]).find(x=>x.id===row.id);if(rec)rec.prescription_photo=path;
       localStorage.setItem("clinic_inv_demo",JSON.stringify(all))}catch(e){}}
-    return}
-  await rest("opd?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify({prescription_photo:path})});
+    return;
+  }
   row.prescription_photo=path;
 }
 /* Follow-up reminder: har patient ka sirf sabse naya record gina jata hai,
@@ -567,7 +825,7 @@ function fuCard(){
     const mob=String(o.mobile||"").replace(/\D/g,"");
     const intl=mob.length===10?"91"+mob:mob;
     return`<div class="fuitem"><div class="top"><b>${esc(o.patient_name)}</b>${fuPill(o)}
-      ${mob?`<span class="acts"><a href="tel:${intl}">Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener">WhatsApp</a></span>`:""}</div>
+      ${mob?`<span class="acts"><a href="tel:${intl}">${ic("phone")}Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener">${ic("whatsapp")}WhatsApp</a></span>`:""}</div>
       <div class="note">Follow-up: <b>${fmtD(o.follow_up_date)}</b>${mob?" · "+esc(o.mobile):""} · Last visit ${fmtD(o.date)}</div>
       ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}${prescriptionThumb(o,true)}</div>`};
   return`<div class="card"><h2>${ic("cal")} Follow-up due (${list.length})</h2>
@@ -635,7 +893,7 @@ function vOPD(){
   function addRow(){
     const row=document.createElement("div");row.className="opdrow";row.dataset.mid="";
     row.innerHTML=`
-      <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">×</button>
+      <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
       <label style="margin-top:0">Medicine</label>
       <div class="medwrap"><input class="o_medq" placeholder="Dawa ka naam type karein…" autocomplete="off">
       <div class="medlist hidden"></div></div>
@@ -720,6 +978,7 @@ function vOPD(){
     $("#o_hist").innerHTML=prev.length?`Purana patient: <b>${esc(last.patient_name)}</b> · ${prev.length} baar aa chuka hai · Last visit ${fmtD(last.date)}${last.complaint?" · Complaint: "+esc(last.complaint):""}${last.diagnosis?" · Diagnosis: "+esc(last.diagnosis):""}${last.follow_up_date?" · Follow-up: "+fmtD(last.follow_up_date):""}`:"";
     if(prev.length&&!$("#o_name").value)$("#o_name").value=last.patient_name};
   }
+  if(isOwner())setTimeout(hydratePrescriptionThumbs,0);
   $("#o_save").onclick=async()=>{
     const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),date=$("#o_date").value||t;
     if(!name)return toast("Patient ka naam zaroori hai");
@@ -759,14 +1018,14 @@ function vOPD(){
         photoSaved=true;
       }catch(e){
         photoSaved=false;
-        photoSetupPending=/prescription_photo|prescriptions|bucket|storage|PGRST204|schema cache|404|400/i.test(e.message||"");
+        photoSetupPending=/secure photo setup|prescription_photo|prescriptions|bucket|storage|PGRST204|schema cache|404|503/i.test(e.message||"");
         /* Entry pehle hi save hai; photo fail hone par entry nahi rukti. */
       }
     }
     await audit("opd",`${name} ₹${amt}`+(diagnosis?" · "+diagnosis:"")+(items.length?" · "+items.map(opdItemText).join("; "):"")+(followUp?" · follow-up "+followUp:"")+(photoSaved&&selectedPhoto?" · prescription photo":""));
     const setupPending=!insertResult.fullSaved||photoSetupPending;
     toast(short.length?`Stock kam tha — ${short.join(", ")} nahi kat payi`
-      :selectedPhoto&&!photoSaved?(setupPending?"Patient entry saved — prescription photo database/storage setup ke baad save hogi":"Patient entry saved — prescription photo upload nahi hui")
+      :selectedPhoto&&!photoSaved?(setupPending?"Patient entry saved — prescription photo secure setup ke baad save hogi":"Patient entry saved — prescription photo upload nahi hui")
       :setupPending?"Patient entry saved — complaint/follow-up database setup ke baad save hoga"
       :"Patient entry saved");render()};
 }
@@ -795,10 +1054,10 @@ function matchLine(l){
   if(num(l.qty)!==num(b.qty_received))diffs.push(`qty bill ${l.qty} / entry ${b.qty_received}`);
   if(l.rate&&b.purchase_rate&&num(l.rate)!==num(b.purchase_rate))diffs.push(`rate bill ₹${l.rate} / entry ₹${b.purchase_rate}`);
   if(l.expiry_date&&l.expiry_date!==b.expiry_date)diffs.push(`expiry bill ${fmtD(l.expiry_date)} / entry ${fmtD(b.expiry_date)}`);
-  return diffs.length?{tag:`<span class="pill red">Farak: ${esc(diffs.join("; "))}</span>`}:{tag:'<span class="pill green">Match ✓</span>'};
+  return diffs.length?{tag:`<span class="pill red">Farak: ${esc(diffs.join("; "))}</span>`}:{tag:`<span class="pill green">Match ${ic("check")}</span>`};
 }
 function showBillLines(data){
-  TAB="bills";if(!$("#billLines"))render();
+  if(TAB!=="bills"){TAB="bills";NAV_STACK.push("bills");try{history.pushState({clinicTab:"bills"},"")}catch(e){}}if(!$("#billLines"))render();
   const lines=data.lines&&data.lines.length?data.lines:[{name:"",batch_no:"",expiry_date:"",qty:"",rate:""}];
   $("#billLines").innerHTML=`
     <div class="grid2" style="margin-top:12px"><div><label>Supplier</label><input id="bl_sup" value="${esc(data.supplier||"")}"></div>
@@ -912,7 +1171,7 @@ function vRecords(){
   $("#x_opd").onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date","prescription_photo","entry_by"],
     ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||"",o.prescription_photo||"",o.created_by||""])]);
   }
-  $("#logout").onclick=()=>{ROLE=null;DB.opd=[];DB.bills=[];DB.audit=[];sessionStorage.removeItem("role");renderLogin()};
+  $("#logout").onclick=()=>{NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;AUTH_SECRET="";signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];sessionStorage.removeItem("role");renderLogin()};
   if(!isOwner())return;
   $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
     await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);toast("Settings saved");render()};
@@ -945,6 +1204,7 @@ async function importCSV(file){
 }
 
 /* ================= Boot ================= */
+if("serviceWorker" in navigator&&location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
 (async()=>{
   ROLE=sessionStorage.getItem("role");
   try{await loadAll(["settings"]);

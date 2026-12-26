@@ -1,0 +1,16 @@
+{
+  "name": "Clinic Inventory",
+  "short_name": "Clinic Inventory",
+  "description": "Clinic medicine stock, expiry, OPD and follow-up register",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef4f7",
+  "theme_color": "#0e7490",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
