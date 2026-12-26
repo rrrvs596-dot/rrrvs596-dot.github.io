@@ -98,6 +98,17 @@ th{color:var(--mut);font-size:12px}
 .fuitem .acts{margin-left:auto;display:flex;gap:12px;font-size:13px;font-weight:700}
 .fuitem .acts a{color:var(--teal2);text-decoration:none}
 .fusub{font-size:12.5px;font-weight:700;color:var(--mut);margin-top:12px;text-transform:uppercase;letter-spacing:.4px}
+.photopick{display:flex;gap:8px;flex-wrap:wrap}.photopick .btn{width:auto;flex:1;min-width:150px;margin-top:2px}
+.photoprev{display:flex;gap:12px;align-items:center;margin-top:10px;border:1px solid var(--line);border-radius:13px;padding:10px;background:#fbfdfe}
+.photoprev img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.photothumb{display:inline-flex;align-items:center;gap:7px;margin-top:7px;padding:4px 9px 4px 4px;border:1px solid var(--line);border-radius:11px;background:#fbfdfe;color:var(--teal2);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.photothumb img{width:42px;height:42px;object-fit:cover;border-radius:8px;display:block}
+.fuitem .photothumb{margin-top:8px}
+.photoviewer{position:fixed;inset:0;z-index:80;background:rgba(5,20,28,.94);display:flex;flex-direction:column;padding:14px}
+.photoviewer .bar2{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;margin-bottom:10px}
+.photoviewer .close{margin-left:auto;background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:99px;width:40px;height:40px;font-size:22px;line-height:1;cursor:pointer}
+.photoviewer .imgwrap{flex:1;overflow:auto;display:grid;place-items:center}
+.photoviewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#fff}
 @media(min-width:640px){.stats{gap:12px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}}
 </style>
 </head>
@@ -152,9 +163,17 @@ async function rest(path,opts={}){
   if(!r.ok)throw new Error("Database error "+r.status+": "+(await r.text()).slice(0,200));
   const t=await r.text();return t?JSON.parse(t):null;
 }
-async function loadAll(){
+async function loadAll(tables=TABLES){
   if(DEMO){try{DB={...DB,...JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}")}}catch(e){} return}
-  for(const t of TABLES)DB[t]=await rest(t+"?select=*&order=created_at.asc")||[];
+  for(const t of tables)DB[t]=await rest(t+"?select=*&order=created_at.asc")||[];
+}
+/* Employee ko purane OPD/bill/audit record load hi nahi hote — wo sirf
+   nayi OPD entry daal sakta hai, details dobara check nahi kar sakta. */
+const tablesForRole=role=>role==="owner"?TABLES:["medicines","batches","movements","settings"];
+async function loadForRole(role){
+  if(DEMO)return loadAll();
+  DB.opd=[];DB.bills=[];DB.audit=[];
+  await loadAll(tablesForRole(role));
 }
 function saveDemo(){if(DEMO)localStorage.setItem("clinic_inv_demo",JSON.stringify(DB))}
 async function insert(t,row){DB[t].push(row);saveDemo();if(!DEMO)await rest(t,{method:"POST",body:JSON.stringify(row)});return row}
@@ -196,9 +215,9 @@ function renderLogin(msg=""){
   const go=async()=>{
     const v=$("#pin").value.trim();if(v.length<4)return toast("Kam se kam 4 digit/character");
     const h=await sha256(v);
-    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";await audit("setup","Owner password set");return render()}
-    if(h===setting("owner_hash")){ROLE="owner";sessionStorage.setItem("role",ROLE);return render()}
-    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";sessionStorage.setItem("role",ROLE);return render()}
+    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
+    if(h===setting("owner_hash")){ROLE="owner";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
+    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";sessionStorage.setItem("role",ROLE);await loadForRole(ROLE);return render()}
     renderLogin("Galat password/PIN. Dobara try karein.");
   };
   $("#loginBtn").onclick=go;$("#pin").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
@@ -214,7 +233,8 @@ function counts(){
 function render(){
   const c=counts();
   const tabs=[["stock","Stock","box"],["receive","Receive","plus"],["usage","Usage","usage"]];
-  if(isOwner())tabs.push(["opd","OPD","opd"],["bills","Bills","bill"]);
+  tabs.push(["opd","OPD","opd"]);
+  if(isOwner())tabs.push(["bills","Bills","bill"]);
   tabs.push(["returns","Returns","ret"],["records","Records","rec"]);
   if(!tabs.find(t=>t[0]===TAB))TAB="stock";
   $("#app").innerHTML=`
@@ -424,7 +444,7 @@ function vUsage(){
     await audit("usage",`${medById(mid).name} qty ${qty}`);
     toast(left>0?`Stock kam tha — ${left} nahi kat payi`:"Usage saved");render()};
 }
-/* ================= OPD Register (owner only) ================= */
+/* ================= OPD Register (owner: sab kuch; employee: sirf nayi entry) ================= */
 const DOSE_PER_DAY={OD:1,BD:2,TDS:3,QID:4,HS:1,SOS:1};
 function opdItemText(i){
   const med=i.medicine_id?medById(i.medicine_id):null;
@@ -450,6 +470,82 @@ function opdCD(o){ /* complaint / diagnosis lines, purane record me khali */
   if(o.diagnosis)bits.push(`<span class="note">Diagnosis: ${esc(o.diagnosis)}</span>`);
   return bits.join("<br>");
 }
+
+const PRESCRIPTION_BUCKET="prescriptions";
+function prescriptionPhotoUrl(path){
+  if(!path)return"";
+  const v=String(path);
+  if(/^(data:|blob:|https?:\/\/)/i.test(v))return v;
+  return CONFIG.SUPABASE_URL+"/storage/v1/object/public/"+PRESCRIPTION_BUCKET+"/"+v.split("/").map(encodeURIComponent).join("/");
+}
+function prescriptionThumb(o,small=false){
+  if(!o||!o.prescription_photo)return"";
+  const url=prescriptionPhotoUrl(o.prescription_photo);
+  return`<button type="button" class="photothumb" data-prescription-photo="${esc(o.prescription_photo)}" title="Prescription photo badi dekhein"><img src="${esc(url)}" alt="Prescription photo" loading="lazy"><span>${small?"Photo":"Prescription"}</span></button>`;
+}
+function openPrescriptionPhoto(path){
+  if(!path)return;
+  const old=document.querySelector(".photoviewer");if(old)old.remove();
+  const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Prescription photo");
+  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Band karein">×</button></div><div class="imgwrap"><img src="${esc(prescriptionPhotoUrl(path))}" alt="Prescription photo"></div>`;
+  const close=()=>v.remove();
+  v.querySelector(".close").onclick=close;
+  v.addEventListener("click",e=>{if(e.target===v||e.target.classList.contains("imgwrap"))close()});
+  document.body.appendChild(v);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest?e.target.closest("[data-prescription-photo]"):null;
+  if(b)openPrescriptionPhoto(b.dataset.prescriptionPhoto);
+});
+async function compressPrescriptionPhoto(file){
+  if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Photo file chunein");
+  let bmp=null,img=null,objectUrl="";
+  try{
+    if(window.createImageBitmap){
+      try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"})}
+      catch(e){bmp=await createImageBitmap(file)}
+    }else{
+      objectUrl=URL.createObjectURL(file);
+      img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=objectUrl});
+    }
+    const src=bmp||img,sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight;
+    if(!sw||!sh)throw new Error("Photo padh nahi payi");
+    const scale=Math.min(1,1200/sw),w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
+    const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Photo compress nahi hui");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);ctx.drawImage(src,0,0,w,h);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
+    if(!blob)throw new Error("Photo compress nahi hui");
+    return{blob,width:w,height:h};
+  }finally{
+    if(bmp&&bmp.close)bmp.close();
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+  }
+}
+function blobToDataUrl(blob){
+  return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)});
+}
+async function uploadPrescriptionPhoto(blob,opdId,date){
+  if(DEMO)return blobToDataUrl(blob);
+  const path=(date||today())+"/"+opdId+"-"+uid()+".jpg";
+  const r=await fetch(CONFIG.SUPABASE_URL+"/storage/v1/object/"+PRESCRIPTION_BUCKET+"/"+path,{
+    method:"POST",
+    headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"image/jpeg","x-upsert":"false"},
+    body:blob
+  });
+  if(!r.ok)throw new Error("Photo upload error "+r.status+": "+(await r.text()).slice(0,200));
+  return path;
+}
+async function savePrescriptionPhotoPath(row,path){
+  if(DEMO){row.prescription_photo=path;
+    if(isOwner())saveDemo();
+    else{try{const all=JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}");
+      const rec=(all.opd||[]).find(x=>x.id===row.id);if(rec)rec.prescription_photo=path;
+      localStorage.setItem("clinic_inv_demo",JSON.stringify(all))}catch(e){}}
+    return}
+  await rest("opd?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify({prescription_photo:path})});
+  row.prescription_photo=path;
+}
 /* Follow-up reminder: har patient ka sirf sabse naya record gina jata hai,
    taaki wapas aa chuke patient ka purana follow-up dobara na dikhe. */
 function followUpsDue(){
@@ -473,23 +569,27 @@ function fuCard(){
     return`<div class="fuitem"><div class="top"><b>${esc(o.patient_name)}</b>${fuPill(o)}
       ${mob?`<span class="acts"><a href="tel:${intl}">Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener">WhatsApp</a></span>`:""}</div>
       <div class="note">Follow-up: <b>${fmtD(o.follow_up_date)}</b>${mob?" · "+esc(o.mobile):""} · Last visit ${fmtD(o.date)}</div>
-      ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}</div>`};
+      ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}${prescriptionThumb(o,true)}</div>`};
   return`<div class="card"><h2>${ic("cal")} Follow-up due (${list.length})</h2>
     ${due.length?`<div class="fusub">Aaj / overdue</div>${due.map(item).join("")}`:""}
     ${soon.length?`<div class="fusub">Aane wale 7 din</div>${soon.map(item).join("")}`:""}</div>`;
 }
-/* Naye column (complaint/diagnosis/follow_up_date) database me na hon to bhi
-   entry save ho jaye — pehle poora row, column-missing error par bina unke. */
+/* Naye column (complaint/diagnosis/follow_up_date/prescription_photo) database
+   me na hon to bhi entry save ho jaye — pehle poora row, column-missing
+   error par bina unke. */
 async function insertOPD(row){
-  DB.opd.push(row);saveDemo();
-  if(DEMO)return true;
-  try{await rest("opd",{method:"POST",body:JSON.stringify(row)});return true}
+  if(isOwner()){DB.opd.push(row);saveDemo()}
+  else if(DEMO){try{const all={...DB,...JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}")};
+    all.opd=[...(all.opd||[]),row];localStorage.setItem("clinic_inv_demo",JSON.stringify(all))}catch(e){}}
+  if(DEMO)return{fullSaved:true,stripped:[]};
+  try{await rest("opd",{method:"POST",body:JSON.stringify(row)});return{fullSaved:true,stripped:[]}}
   catch(e){
-    if(!/complaint|diagnosis|follow_up_date|PGRST204|schema cache/i.test(e.message)){
+    if(!/complaint|diagnosis|follow_up_date|prescription_photo|PGRST204|schema cache/i.test(e.message)){
       DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e;
     }
-    const{complaint,diagnosis,follow_up_date,...base}=row;
-    try{await rest("opd",{method:"POST",body:JSON.stringify(base)});return false}
+    const{complaint,diagnosis,follow_up_date,prescription_photo,...base}=row;
+    const stripped=["complaint","diagnosis","follow_up_date","prescription_photo"].filter(k=>k in row);
+    try{await rest("opd",{method:"POST",body:JSON.stringify(base)});return{fullSaved:false,stripped}}
     catch(e2){DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e2}
   }
 }
@@ -497,14 +597,14 @@ function vOPD(){
   const t=today(),month=t.slice(0,7);
   const sum=f=>DB.opd.filter(f).reduce((s,o)=>s+num(o.amount),0);
   $("#view").innerHTML=`
-  ${fuCard()}
-  <div class="stats" style="grid-template-columns:1fr 1fr">
+  ${isOwner()?fuCard():""}
+  ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
     <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date===t)}</div><div class="l">Aaj ka collection (${DB.opd.filter(o=>o.date===t).length} patient)</div></div>
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date.startsWith(month))}</div><div class="l">Is month ka collection</div></div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date.startsWith(month))}</div><div class="l">Is month ka collection</div></div></div>`:""}
   <div class="card"><h2>${ic("opd")} New patient entry</h2>
     <div class="grid2"><div><label>Patient name *</label><input id="o_name"></div>
     <div><label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10"></div></div>
-    <div id="o_hist" class="note" style="margin-top:6px"></div>
+    ${isOwner()?'<div id="o_hist" class="note" style="margin-top:6px"></div>':""}
     <div class="grid2"><div><label>Complaint (shikayat)</label><input id="o_complaint" placeholder="Bukhar, khansi 3 din se"></div>
     <div><label>Diagnosis</label><input id="o_diagnosis" placeholder="Viral fever"></div></div>
     <label>Medicines given</label>
@@ -518,11 +618,19 @@ function vOPD(){
       <button type="button" class="chip" data-fu="0">No follow-up</button>
     </div>
     <input id="o_fu" type="date">
+    <label>Prescription photo (optional)</label>
+    <div class="photopick">
+      <button type="button" class="btn sec" id="o_photo_camera">${ic("cam")} Camera se photo</button>
+      <button type="button" class="btn sec" id="o_photo_gallery">Gallery se chunein</button>
+    </div>
+    <input class="hidden" id="o_photo_camera_file" type="file" accept="image/*" capture="environment">
+    <input class="hidden" id="o_photo_gallery_file" type="file" accept="image/*">
+    <div id="o_photo_prev"></div>
     <button class="btn" id="o_save">Save patient entry</button>
-    <p class="note">Dawa ka naam type karte hi matching dawaaiyan dikhengi — tap karke chunein. Dose (BD/TDS) aur days bharne par quantity apne aap bhar jayegi, haath se badal bhi sakte hain. Follow-up date bharne par patient due hone par upar reminder me dikhega. Dawa stock se apne aap kat jayegi (FEFO). Ye tab sirf owner ko dikhta hai.</p></div>
-  <div class="card"><h2>${ic("search")} Patient history</h2>
+    <p class="note">Dawa ka naam type karte hi matching dawaaiyan dikhengi — tap karke chunein. Dose (BD/TDS) aur days bharne par quantity apne aap bhar jayegi, haath se badal bhi sakte hain. Follow-up date bharne par patient due hone par owner ko reminder me dikhega. Prescription photo save se pehle chhoti (lagbhag 1200px chaudi JPEG) ho jayegi. Dawa stock se apne aap kat jayegi (FEFO). ${isOwner()?"":"Save ke baad form agle patient ke liye khali ho jayega; purane patient record yahan nahi dikhte, wo sirf owner dekh sakta hai."}</p></div>
+  ${isOwner()?`<div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Naam ya mobile number se search"></div>
-    <div id="o_list"></div></div>`;
+    <div id="o_list"></div></div>`:""}`;
   const rowsEl=$("#o_rows");
   function addRow(){
     const row=document.createElement("div");row.className="opdrow";row.dataset.mid="";
@@ -572,12 +680,38 @@ function vOPD(){
     fuInput.value=n>0?addDaysISO($("#o_date").value||t,n):"";markFu()});
   fuInput.onchange=markFu;
   $("#o_date").onchange=markFu;
+  let selectedPhoto=null,selectedPhotoUrl="";
+  const clearPhoto=()=>{
+    selectedPhoto=null;
+    if(selectedPhotoUrl)URL.revokeObjectURL(selectedPhotoUrl);
+    selectedPhotoUrl="";
+    $("#o_photo_camera_file").value="";$("#o_photo_gallery_file").value="";
+    $("#o_photo_prev").innerHTML="";
+  };
+  const choosePhoto=async file=>{
+    if(!file)return;
+    $("#o_photo_prev").innerHTML='<p class="note">Photo taiyaar ho rahi hai…</p>';
+    try{
+      const made=await compressPrescriptionPhoto(file);
+      if(selectedPhotoUrl)URL.revokeObjectURL(selectedPhotoUrl);
+      selectedPhoto=made;selectedPhotoUrl=URL.createObjectURL(made.blob);
+      $("#o_photo_prev").innerHTML=`<div class="photoprev"><img src="${selectedPhotoUrl}" alt="Prescription photo preview"><div><b>Prescription photo taiyaar hai</b><div class="note">${made.width}×${made.height}px · ${Math.max(1,Math.round(made.blob.size/1024))} KB JPEG</div><button type="button" class="btn danger small" id="o_photo_remove" style="margin-top:7px">Photo hatayein</button></div></div>`;
+      $("#o_photo_remove").onclick=clearPhoto;
+    }catch(e){
+      clearPhoto();toast("Photo nahi chuni gayi — dobara try karein");
+    }
+  };
+  $("#o_photo_camera").onclick=()=>$("#o_photo_camera_file").click();
+  $("#o_photo_gallery").onclick=()=>$("#o_photo_gallery_file").click();
+  $("#o_photo_camera_file").onchange=e=>choosePhoto(e.target.files[0]);
+  $("#o_photo_gallery_file").onchange=e=>choosePhoto(e.target.files[0]);
   const showList=q=>{
     const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
     $("#o_list").innerHTML=rows.length?`<table><tr><th>Date</th><th>Patient</th><th>Medicine</th><th>Amount</th></tr>
-      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span>${opdCD(o)?"<br>"+opdCD(o):""}${o.follow_up_date?`<br><span class="note">Follow-up: ${fmtD(o.follow_up_date)}</span> ${fuPill(o)}`:""}</td>
-      <td>${(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>")||"—"}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
+      ${rows.map(o=>`<tr><td>${fmtD(o.date)}</td><td><b>${esc(o.patient_name)}</b><br><span class="note">${esc(o.mobile||"")}</span>${opdCD(o)?"<br>"+opdCD(o):""}${o.follow_up_date?`<br><span class="note">Follow-up: ${fmtD(o.follow_up_date)}</span> ${fuPill(o)}`:""}${o.prescription_photo?"<br>"+prescriptionThumb(o):""}</td>
+      <td>${(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>")||"—"}${o.created_by?`<br><span class="note">Entry: ${o.created_by==="employee"?"Employee":"Owner"}</span>`:""}</td><td>₹${o.amount}</td></tr>`).join("")}</table>`
       :'<p class="note">Koi record nahi mila.</p>'};
+  if(isOwner()){
   showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
   $("#o_mobile").oninput=e=>{const v=e.target.value.trim();
@@ -585,6 +719,7 @@ function vOPD(){
     const last=prev[prev.length-1];
     $("#o_hist").innerHTML=prev.length?`Purana patient: <b>${esc(last.patient_name)}</b> · ${prev.length} baar aa chuka hai · Last visit ${fmtD(last.date)}${last.complaint?" · Complaint: "+esc(last.complaint):""}${last.diagnosis?" · Diagnosis: "+esc(last.diagnosis):""}${last.follow_up_date?" · Follow-up: "+fmtD(last.follow_up_date):""}`:"";
     if(prev.length&&!$("#o_name").value)$("#o_name").value=last.patient_name};
+  }
   $("#o_save").onclick=async()=>{
     const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),date=$("#o_date").value||t;
     if(!name)return toast("Patient ka naam zaroori hai");
@@ -608,14 +743,32 @@ function vOPD(){
     }
     const complaint=$("#o_complaint").value.trim(),diagnosis=$("#o_diagnosis").value.trim(),
           followUp=$("#o_fu").value||"";
-    const fullSaved=await insertOPD({id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date,
+    const saveBtn=$("#o_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
+    const row={id:uid(),patient_name:name,mobile:$("#o_mobile").value.trim(),date,
       amount:amt,items,
       ...(complaint?{complaint}:{}),...(diagnosis?{diagnosis}:{}),...(followUp?{follow_up_date:followUp}:{}),
-      created_by:ROLE,created_at:new Date().toISOString()});
-    await audit("opd",`${name} ₹${amt}`+(diagnosis?" · "+diagnosis:"")+(items.length?" · "+items.map(opdItemText).join("; "):"")+(followUp?" · follow-up "+followUp:""));
+      created_by:ROLE,created_at:new Date().toISOString()};
+    let insertResult;
+    try{insertResult=await insertOPD(row)}
+    catch(e){saveBtn.disabled=false;saveBtn.textContent="Save patient entry";throw e}
+    let photoSaved=!selectedPhoto,photoSetupPending=false;
+    if(selectedPhoto){
+      try{
+        const path=await uploadPrescriptionPhoto(selectedPhoto.blob,row.id,date);
+        await savePrescriptionPhotoPath(row,path);
+        photoSaved=true;
+      }catch(e){
+        photoSaved=false;
+        photoSetupPending=/prescription_photo|prescriptions|bucket|storage|PGRST204|schema cache|404|400/i.test(e.message||"");
+        /* Entry pehle hi save hai; photo fail hone par entry nahi rukti. */
+      }
+    }
+    await audit("opd",`${name} ₹${amt}`+(diagnosis?" · "+diagnosis:"")+(items.length?" · "+items.map(opdItemText).join("; "):"")+(followUp?" · follow-up "+followUp:"")+(photoSaved&&selectedPhoto?" · prescription photo":""));
+    const setupPending=!insertResult.fullSaved||photoSetupPending;
     toast(short.length?`Stock kam tha — ${short.join(", ")} nahi kat payi`
-      :fullSaved?"Patient entry saved"
-      :"Patient entry saved — complaint/follow-up database setup ke baad save hoga");render()};
+      :selectedPhoto&&!photoSaved?(setupPending?"Patient entry saved — prescription photo database/storage setup ke baad save hogi":"Patient entry saved — prescription photo upload nahi hui")
+      :setupPending?"Patient entry saved — complaint/follow-up database setup ke baad save hoga"
+      :"Patient entry saved");render()};
 }
 
 /* ================= Bills (upload + match) ================= */
@@ -726,11 +879,11 @@ function vRecords(){
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Stock value</h2>
     <div style="font-size:26px;font-weight:800;color:var(--teal2)">₹${Math.round(stockVal).toLocaleString("en-IN")}</div>
     <p class="note">Purchase rate ke hisaab se kul stock ki keemat. Sirf owner ko dikhta hai.</p></div>`:""}
-  <div class="card"><h2>${ic("down")} Data export (backup)</h2>
+  ${isOwner()?`<div class="card"><h2>${ic("down")} Data export (backup)</h2>
     <div class="rowbtns"><button class="btn sec small" id="x_stock">Stock CSV</button>
     <button class="btn sec small" id="x_batch">Batch / Expiry CSV</button>
     <button class="btn sec small" id="x_use">Consumption CSV</button>
-    ${isOwner()?'<button class="btn sec small" id="x_opd">OPD CSV</button>':""}</div></div>
+    <button class="btn sec small" id="x_opd">OPD CSV</button></div></div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("plus")} Import medicines (CSV)</h2>
     <p class="note">Purani app se Stock/Batch CSV export karke yahan import karein. Column naam: name,generic,strength,form,unit,company,mrp,batch_no,receiving_date,expiry_date,qty,supplier,rate</p>
     <input type="file" id="impFile" accept=".csv"><button class="btn sec" id="impBtn">Import karein</button></div>
@@ -741,22 +894,25 @@ function vRecords(){
     <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div></div>
     <button class="btn" id="s_save">Save settings</button></div>
   <div class="card"><h2>${ic("opd")} Employee PIN</h2>
-    <p class="note">Employee sirf Stock, Receive aur Usage dekhega — rate, OPD, bill aur delete nahi. ${setting("employee_hash")?"PIN set hai.":"PIN set nahi hai."}</p>
+    <p class="note">Employee Stock, Receive, Usage, Returns aur OPD ki sirf nayi patient entry karega — purane patient record, collection, follow-up reminder, rate, bill, export aur delete nahi dekhega. ${setting("employee_hash")?"PIN set hai.":"PIN set nahi hai."}</p>
     <label>Naya 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
     <button class="btn sec" id="s_pinbtn">PIN set karein</button></div>`:""}
-  <div class="card"><h2>${ic("rec")} History (audit)</h2>
+  ${isOwner()?`<div class="card"><h2>${ic("rec")} History (audit)</h2>
     ${DB.audit.length?`<table><tr><th>Time</th><th>Kaam</th><th>Detail</th><th>By</th></tr>
     ${DB.audit.slice(-25).reverse().map(a=>`<tr><td>${new Date(a.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td><td>${esc(a.by||"")}</td></tr>`).join("")}</table>`:'<p class="note">Abhi koi history nahi.</p>'}
-    <button class="btn danger" id="logout">Logout</button></div>`;
+    </div>`:`<div class="card"><h2>${ic("rec")} Records</h2><p class="note">Purane record aur export sirf owner ke liye hain.</p></div>`}
+  <button class="btn danger" id="logout">Logout</button>`;
+  if(isOwner()){
   $("#x_stock").onclick=()=>downloadCSV("stock.csv",[["name","generic","strength","form","unit","received","consumed","remaining","days_left"],
     ...DB.medicines.map(m=>[m.name,m.generic,m.strength,m.form,m.unit,receivedOf(m.id),receivedOf(m.id)-stockOf(m.id),stockOf(m.id),daysLeft(m.id)??""])]);
   $("#x_batch").onclick=()=>downloadCSV("batch-expiry.csv",[["name","generic","strength","form","unit","company","mrp","batch_no","receiving_date","entry_date","expiry_date","qty_received","qty_remaining","supplier","rate"],
     ...DB.batches.map(b=>{const m=medById(b.medicine_id)||{};return[m.name,m.generic,m.strength,m.form,m.unit,m.company,m.mrp,b.batch_no,b.receiving_date,(b.entry_date||"").slice(0,10),b.expiry_date,b.qty_received,b.qty_remaining,b.supplier,b.purchase_rate]})]);
   $("#x_use").onclick=()=>downloadCSV("consumption.csv",[["date","medicine","qty","type"],
     ...DB.movements.map(m=>[m.date,medById(m.medicine_id)?.name,m.qty,m.type])]);
-  const xo=$("#x_opd");if(xo)xo.onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date"],
-    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||""])]);
-  $("#logout").onclick=()=>{ROLE=null;sessionStorage.removeItem("role");renderLogin()};
+  $("#x_opd").onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date","prescription_photo","entry_by"],
+    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||"",o.prescription_photo||"",o.created_by||""])]);
+  }
+  $("#logout").onclick=()=>{ROLE=null;DB.opd=[];DB.bills=[];DB.audit=[];sessionStorage.removeItem("role");renderLogin()};
   if(!isOwner())return;
   $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
     await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);toast("Settings saved");render()};
@@ -790,9 +946,11 @@ async function importCSV(file){
 
 /* ================= Boot ================= */
 (async()=>{
-  try{await loadAll()}catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Database connect nahi hua</h1><p class="note">${esc(e.message)}</p><p class="note">CONFIG me Supabase URL/key check karein, ya dono khali karke demo mode chalaye.</p></div></div>`;return}
   ROLE=sessionStorage.getItem("role");
-  if(ROLE&&(ROLE==="employee"&&!setting("employee_hash")))ROLE=null;
+  try{await loadAll(["settings"]);
+    if(ROLE==="employee"&&!setting("employee_hash"))ROLE=null;
+    if(ROLE)await loadForRole(ROLE);
+  }catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Database connect nahi hua</h1><p class="note">${esc(e.message)}</p><p class="note">CONFIG me Supabase URL/key check karein, ya dono khali karke demo mode chalaye.</p></div></div>`;return}
   if(ROLE)render();else renderLogin();
 })();
 </script>
