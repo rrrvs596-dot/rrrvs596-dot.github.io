@@ -205,6 +205,9 @@ const CONFIG = {
   // Leave empty to build it automatically from SUPABASE_URL:
   // https://<project>.supabase.co/functions/v1/prescription-photo
   PRESCRIPTION_PHOTO_ENDPOINT: "",
+  // All database work goes through the secure clinic-api Edge Function;
+  // the anon key alone can no longer read or write any table.
+  API_ENDPOINT: "",
   CLINIC_NAME: "Clinic Inventory"
 };
 /* ====================================================================== */
@@ -243,74 +246,110 @@ const ICONS={
  check:'<path d="m4.5 12.5 5 5 10-11"/>'};
 const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[n]||""}</svg>`;
 
-/* ================= Data layer (Supabase REST or local demo) ================= */
+/* ================= Data layer (secure clinic-api function or local demo) =================
+   The browser never talks to the database tables directly. Login,
+   loading and every write go through the clinic-api Edge Function,
+   which checks the password/PIN on the server, issues a 7-day session
+   token and returns only what the role may see. The anon key in CONFIG
+   only opens the function gateway; by itself it can read/write nothing. */
 const DEMO=!CONFIG.SUPABASE_URL||!CONFIG.SUPABASE_ANON_KEY;
 let DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],settings:[]};
 const TABLES=["medicines","batches","movements","opd","bills","audit","settings"];
-async function rest(path,opts={}){
-  const r=await fetch(CONFIG.SUPABASE_URL+"/rest/v1/"+path,{...opts,headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json",Prefer:"return=representation",...(opts.headers||{})}});
-  if(!r.ok)throw new Error("Database error "+r.status+": "+(await r.text()).slice(0,200));
-  const t=await r.text();return t?JSON.parse(t):null;
+let AUTH_TOKEN="",OWNER_SET=false;
+const apiEndpoint=()=>CONFIG.API_ENDPOINT||
+  (CONFIG.SUPABASE_URL?CONFIG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/clinic-api":"");
+async function api(action,payload={}){
+  const r=await fetch(apiEndpoint(),{method:"POST",
+    headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({action,session_token:AUTH_TOKEN||undefined,...payload})});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(data.error||("Secure server error "+r.status));e.status=r.status;throw e}
+  return data;
+}
+function applyServerSession(data){
+  ROLE=data.role;AUTH_TOKEN=data.session_token||AUTH_TOKEN;
+  DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],settings:[],...(data.data||{})};
+  OWNER_SET=true;
 }
 async function loadAll(tables=TABLES){
   if(DEMO){try{DB={...DB,...JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}")}}catch(e){} return}
-  for(const t of tables)DB[t]=await rest(t+"?select=*&order=created_at.asc")||[];
+  if(tables.length===1&&tables[0]==="settings"){
+    const st=await api("status");OWNER_SET=!!st.owner_set;return;
+  }
+  applyServerSession(await api("load"));
 }
-/* Old OPD/bill/audit records are never loaded for an employee — they can
-   only add a new OPD entry and cannot re-check old details. */
-const tablesForRole=role=>role==="owner"?TABLES:["medicines","batches","movements","settings"];
 async function loadForRole(role){
   if(DEMO)return loadAll();
-  DB.opd=[];DB.bills=[];DB.audit=[];
-  await loadAll(tablesForRole(role));
+  if(ROLE===role&&DB.medicines.length)return;
+  await loadAll();
 }
 function saveDemo(){if(DEMO)localStorage.setItem("clinic_inv_demo",JSON.stringify(DB))}
-async function insert(t,row){DB[t].push(row);saveDemo();if(!DEMO)await rest(t,{method:"POST",body:JSON.stringify(row)});return row}
-async function update(t,id,patch){const r=DB[t].find(x=>x.id===id);if(r)Object.assign(r,patch);saveDemo();if(!DEMO)await rest(t+"?id=eq."+id,{method:"PATCH",body:JSON.stringify(patch)})}
-async function remove(t,id){DB[t]=DB[t].filter(x=>x.id!==id);saveDemo();if(!DEMO)await rest(t+"?id=eq."+id,{method:"DELETE"})}
+async function insert(t,row){
+  if(DEMO){DB[t].push(row);saveDemo();return row}
+  await api("mutate",{op:"insert",table:t,row});
+  if(!(t==="opd"&&ROLE!=="owner")&&!DB[t].find(x=>x.id===row.id))DB[t].push(row);
+  return row;
+}
+async function update(t,id,patch){
+  const r=DB[t].find(x=>x.id===id);const before=r?{...r}:null;
+  if(r)Object.assign(r,patch);
+  if(DEMO){saveDemo();return}
+  try{await api("mutate",{op:"update",table:t,id,patch})}
+  catch(e){if(r&&before)Object.assign(r,before);throw e}
+}
+async function remove(t,id){
+  const before=DB[t];DB[t]=DB[t].filter(x=>x.id!==id);
+  if(DEMO){saveDemo();return}
+  try{await api("mutate",{op:"delete",table:t,id})}
+  catch(e){DB[t]=before;throw e}
+}
 const setting=k=>{const s=DB.settings.find(x=>x.key===k);return s?s.value:null};
-async function setSetting(k,v){const s=DB.settings.find(x=>x.key===k);if(s)await update("settings",s.id,{value:v});else await insert("settings",{id:uid(),key:k,value:v,created_at:new Date().toISOString()})}
+async function setSetting(k,v){
+  const s=DB.settings.find(x=>x.key===k);
+  if(!DEMO&&k==="employee_hash"){
+    await api("mutate",{op:"insert",table:"settings",row:{id:uid(),key:k,value:v,created_at:new Date().toISOString()}});
+    const f=DB.settings.find(x=>x.key==="employee_set");if(f)f.value="1";else DB.settings.push({key:"employee_set",value:"1"});
+    return;
+  }
+  if(s&&s.id)await update("settings",s.id,{value:v});
+  else await insert("settings",{id:uid(),key:k,value:v,created_at:new Date().toISOString()});
+}
 async function audit(action,detail){await insert("audit",{id:uid(),action,detail,by:ROLE,at:new Date().toISOString(),created_at:new Date().toISOString()})}
 
 /* ================= State ================= */
 let ROLE=null; // 'owner' | 'employee'
-let AUTH_SECRET=""; // page memory only; never saved to storage
 let TAB="stock", FILTER="all", QUERY="", SORT="name";
 let NAV_STACK=["stock"], FORM_BASELINE="", NAV_READY=false, NAV_BUSY=false;
 const isOwner=()=>ROLE==="owner";
 /* ===== Session + draft: survive reload / screenshot / webview restart =====
-   The password/PIN itself is never stored. The session keeps only the role,
-   the open tab, an expiry (7 days, renewed while the app is used) and a
-   verifier derived from the stored password/PIN hash — so changing the
-   owner password or employee PIN ends old sessions. Form drafts are kept
+   The password/PIN itself is never stored. The session keeps only the
+   server-issued signed token, the role, the open tab and an expiry
+   (7 days, renewed on load) — changing the owner password or employee
+   PIN ends old sessions on the server. Form drafts are kept
    per role+tab for 24 hours; logout clears session and all drafts. */
-const SESSION_KEY="clinic_session_v1",SESSION_MS=7*24*3600*1000,DRAFT_MS=24*3600*1000;
+const SESSION_KEY="clinic_session_v2",SESSION_MS=7*24*3600*1000,DRAFT_MS=24*3600*1000;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-async function sessionVerifier(role){
-  const h=setting(role==="owner"?"owner_hash":"employee_hash");
-  return h?await sha256(role+":"+h):"";
-}
 async function saveSession(){
-  if(!ROLE)return;
-  lsSet(SESSION_KEY,{role:ROLE,tab:TAB,exp:Date.now()+SESSION_MS,verifier:await sessionVerifier(ROLE)});
+  if(!ROLE||DEMO)return;
+  lsSet(SESSION_KEY,{role:ROLE,tab:TAB,exp:Date.now()+SESSION_MS,token:AUTH_TOKEN});
   try{sessionStorage.setItem("role",ROLE)}catch(e){}
 }
 function touchSession(){
   const s=lsGet(SESSION_KEY);
-  if(s&&s.role===ROLE){s.tab=TAB;s.exp=Date.now()+SESSION_MS;lsSet(SESSION_KEY,s)}
+  if(s&&s.role===ROLE&&s.token){s.tab=TAB;s.exp=Date.now()+SESSION_MS;lsSet(SESSION_KEY,s)}
 }
-async function restoreSession(){
+function restoreSession(){
   const s=lsGet(SESSION_KEY);
-  if(!s||!["owner","employee"].includes(s.role)||!s.exp||s.exp<Date.now()){
+  if(!s||!s.token||!["owner","employee"].includes(s.role)||!s.exp||s.exp<Date.now()){
     try{localStorage.removeItem(SESSION_KEY)}catch(e){} return null;
   }
-  const v=await sessionVerifier(s.role);
-  if(!v||v!==s.verifier){try{localStorage.removeItem(SESSION_KEY)}catch(e){} return null}
+  AUTH_TOKEN=s.token;
   if(["stock","receive","usage","opd","bills","returns","records"].includes(s.tab))TAB=s.tab;
   return s.role;
 }
 function clearSessionAndDrafts(){
+  AUTH_TOKEN="";
   try{
     localStorage.removeItem(SESSION_KEY);
     Object.keys(localStorage).filter(k=>k.startsWith("clinic_draft_v1_"))
@@ -477,16 +516,28 @@ function renderLogin(msg=""){
     <p class="note">Enter the owner password or employee PIN</p>
     ${DEMO?'<div class="warn">Demo mode: no database is connected, data will be saved on this phone/browser. Set the owner password first.</div>':""}
     ${msg?`<div class="warn">${esc(msg)}</div>`:""}
-    <label style="text-align:left">${setting("owner_hash")?"Password / PIN":"First time: set the owner password"}</label>
+    <label style="text-align:left">${(DEMO?setting("owner_hash"):OWNER_SET)?"Password / PIN":"First time: set the owner password"}</label>
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••">
     <button class="btn" id="loginBtn">Open App</button>${installButtonHTML()}</div></div>`;
   const go=async()=>{
     const v=$("#pin").value.trim();if(v.length<4)return toast("At least 4 digits/characters");
-    const h=await sha256(v);
-    if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";AUTH_SECRET=v;await saveSession();await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
-    if(h===setting("owner_hash")){ROLE="owner";AUTH_SECRET=v;await saveSession();await loadForRole(ROLE);return render()}
-    if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";AUTH_SECRET=v;await saveSession();await loadForRole(ROLE);return render()}
-    renderLogin("Wrong password/PIN. Please try again.");
+    try{
+      if(DEMO){
+        const h=await sha256(v);
+        if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
+        if(h===setting("owner_hash")){ROLE="owner";await loadForRole(ROLE);return render()}
+        if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";await loadForRole(ROLE);return render()}
+        return renderLogin("Wrong password/PIN. Please try again.");
+      }
+      const data=await api(OWNER_SET?"login":"setup",{credential:v});
+      const firstSetup=!OWNER_SET;
+      applyServerSession(data);await saveSession();
+      if(firstSetup)await audit("setup","Owner password set");
+      render();
+    }catch(e){
+      renderLogin(e.status===429?"Too many wrong attempts. Please try again after some time."
+        :e.status===401?"Wrong password/PIN. Please try again.":e.message);
+    }
   };
   $("#loginBtn").onclick=go;$("#pin").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
   bindInstallButton();
@@ -690,7 +741,7 @@ async function insertMovement(mv){
        so saving must not fail just because the column is missing. */
     if(!mv.opd_id)throw e;
     const base={...mv};delete base.opd_id;delete mv.opd_id;saveDemo();
-    if(!DEMO)await rest("movements",{method:"POST",body:JSON.stringify(base)});
+    if(!DEMO)await api("mutate",{op:"insert",table:"movements",row:base});
   }
 }
 async function deductFEFO(mid,qty,type,date,note,opdId){
@@ -768,37 +819,16 @@ function opdCD(o){ /* complaint / diagnosis lines, empty in old records */
 
 /* Prescription photos live in a private bucket. The browser never builds
    a direct storage URL; upload and viewing both go through the Edge
-   Function, which checks the password/PIN on the server and returns a
+   Function, which checks the login session on the server and returns a
    short-lived signed link. Only the owner can view photos. */
 const prescriptionPhotoEndpoint=()=>CONFIG.PRESCRIPTION_PHOTO_ENDPOINT||
   (CONFIG.SUPABASE_URL?CONFIG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/prescription-photo":"");
 const signedPhotoCache=new Map(); // opd_id -> {url,until}
 async function credentialForPhoto(ownerOnly=false){
-  if(AUTH_SECRET)return AUTH_SECRET;
-  // After a page reload the role is remembered, not the password. The
-  // password is asked again only for photo access and kept in memory only.
-  return await new Promise(resolve=>{
-    const m=modal(`<h2>Prescription photo</h2>
-      <p class="note">${ownerOnly?"Enter the owner password to view the photo.":"Enter your password/PIN to upload the photo."}</p>
-      <label>${ownerOnly?"Owner password":"Password / PIN"}</label>
-      <input id="photo_cred" type="password" autocomplete="current-password" placeholder="••••••">
-      <button class="btn" id="photo_cred_ok">Continue</button>
-      <button class="btn sec" id="photo_cred_cancel">Cancel</button>`);
-    const done=v=>{m.remove();resolve(v)};
-    m.querySelector("#photo_cred_cancel").onclick=()=>done("");
-    m.querySelector("#photo_cred_ok").onclick=async()=>{
-      const v=m.querySelector("#photo_cred").value.trim();
-      if(!v)return toast(ownerOnly?"Enter the owner password":"Enter your password/PIN");
-      const h=await sha256(v);
-      const ok=ownerOnly?h===setting("owner_hash")
-        :(isOwner()?h===setting("owner_hash"):h===setting("employee_hash"));
-      if(!ok)return toast(ownerOnly?"Owner password is incorrect":"Password/PIN is incorrect");
-      AUTH_SECRET=v;done(v);
-    };
-    m.querySelector("#photo_cred").addEventListener("keydown",e=>{
-      if(e.key==="Enter")m.querySelector("#photo_cred_ok").click()});
-    setTimeout(()=>m.querySelector("#photo_cred").focus(),50);
-  });
+  // The login session token proves the role to the photo function, so
+  // the password/PIN is not asked again after a reload.
+  if(AUTH_TOKEN)return{session_token:AUTH_TOKEN};
+  return null;
 }
 async function prescriptionPhotoFunction(payload){
   const endpoint=prescriptionPhotoEndpoint();
@@ -826,9 +856,8 @@ function prescriptionThumb(o,small=false){
   return`<button type="button" class="photothumb" data-prescription-photo="1" data-opd-id="${esc(o.id)}" title="View prescription photo"><span>${small?"Photo":"Prescription"}</span></button>`;
 }
 async function hydratePrescriptionThumbs(){
-  // If the password is not in memory after a reload, do not open a modal
-  // by itself; it is asked when a thumbnail is tapped.
-  if(DEMO||!isOwner()||!AUTH_SECRET)return;
+  // Thumbnails load with the login session token; no password prompt.
+  if(DEMO||!isOwner()||!AUTH_TOKEN)return;
   const buttons=$$("[data-prescription-photo][data-opd-id]");
   const ids=[...new Set(buttons.map(b=>b.dataset.opdId).filter(Boolean))];
   if(!ids.length)return;
@@ -842,7 +871,7 @@ async function hydratePrescriptionThumbs(){
   try{
     const credential=await credentialForPhoto(true);
     if(!credential)return;
-    const data=await prescriptionPhotoFunction({action:"view_many",credential,opd_ids:missing.slice(0,50)});
+    const data=await prescriptionPhotoFunction({action:"view_many",...credential,opd_ids:missing.slice(0,50)});
     const until=Date.now()+Math.max(30,num(data.expires_in)||120)*1000;
     for(const [id,url] of Object.entries(data.urls||{})){
       signedPhotoCache.set(id,{url,until});
@@ -872,7 +901,7 @@ async function openPrescriptionPhoto(opdId){
   try{
     const credential=await credentialForPhoto(true);
     if(!credential){close();return}
-    const data=await prescriptionPhotoFunction({action:"view",credential,opd_id:opdId});
+    const data=await prescriptionPhotoFunction({action:"view",...credential,opd_id:opdId});
     if(!data.url)throw new Error("Secure photo link not received");
     signedPhotoCache.set(opdId,{url:data.url,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
     v.querySelector(".imgwrap").innerHTML=`<img src="${esc(data.url)}" alt="Prescription photo">`;
@@ -939,7 +968,7 @@ async function uploadPrescriptionPhoto(blob,opdId,date){
   const dataUrl=await blobToDataUrl(blob);
   const image_base64=String(dataUrl).split(",")[1]||"";
   const data=await prescriptionPhotoFunction({
-    action:"upload",credential,opd_id:opdId,date:date||today(),
+    action:"upload",...credential,opd_id:opdId,date:date||today(),
     image_base64,mime:"image/jpeg"
   });
   if(!data.path)throw new Error("Secure photo setup pending: photo was not saved");
@@ -995,14 +1024,14 @@ async function insertOPD(row){
   else if(DEMO){try{const all={...DB,...JSON.parse(localStorage.getItem("clinic_inv_demo")||"{}")};
     all.opd=[...(all.opd||[]),row];localStorage.setItem("clinic_inv_demo",JSON.stringify(all))}catch(e){}}
   if(DEMO)return{fullSaved:true,stripped:[]};
-  try{await rest("opd",{method:"POST",body:JSON.stringify(row)});return{fullSaved:true,stripped:[]}}
+  try{await api("mutate",{op:"insert",table:"opd",row});return{fullSaved:true,stripped:[]}}
   catch(e){
     if(!/complaint|diagnosis|follow_up_date|prescription_photo|PGRST204|schema cache/i.test(e.message)){
       DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e;
     }
     const{complaint,diagnosis,follow_up_date,prescription_photo,...base}=row;
     const stripped=["complaint","diagnosis","follow_up_date","prescription_photo"].filter(k=>k in row);
-    try{await rest("opd",{method:"POST",body:JSON.stringify(base)});return{fullSaved:false,stripped}}
+    try{await api("mutate",{op:"insert",table:"opd",row:base});return{fullSaved:false,stripped}}
     catch(e2){DB.opd=DB.opd.filter(x=>x.id!==row.id);throw e2}
   }
 }
@@ -1572,7 +1601,7 @@ function vRecords(){
     <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div></div>
     <button class="btn" id="s_save">Save settings</button></div>
   <div class="card"><h2>${ic("opd")} Employee PIN</h2>
-    <p class="note">The employee can use Stock, Receive, Usage, Returns and add new OPD patient entries only — they cannot see old patient records, collection, follow-up reminders, rates, bills, export or delete. ${setting("employee_hash")?"PIN is set.":"PIN is not set."}</p>
+    <p class="note">The employee can use Stock, Receive, Usage, Returns and add new OPD patient entries only — they cannot see old patient records, collection, follow-up reminders, rates, bills, export or delete. ${(DEMO?setting("employee_hash"):setting("employee_set"))?"PIN is set.":"PIN is not set."}</p>
     <label>New 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
     <button class="btn sec" id="s_pinbtn">Set PIN</button></div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Consumption history</h2>
@@ -1615,7 +1644,7 @@ function vRecords(){
     $$("[data-goto-opd]").forEach(b=>b.onclick=()=>goTab("opd"));
   }
   bindInstallButton();
-  $("#logout").onclick=()=>{clearSessionAndDrafts();TAB="stock";NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;AUTH_SECRET="";signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];renderLogin()};
+  $("#logout").onclick=()=>{clearSessionAndDrafts();TAB="stock";NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];renderLogin()};
   if(!isOwner())return;
   $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
     await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);toast("Settings saved");render()};
@@ -1650,16 +1679,21 @@ async function importCSV(file){
 /* ================= Boot ================= */
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
 (async()=>{
-  try{await loadAll(["settings"]);
-    ROLE=await restoreSession();
-    if(!ROLE){
+  try{
+    if(DEMO){
+      await loadAll();
       const legacy=sessionStorage.getItem("role");
-      if((legacy==="owner"&&setting("owner_hash"))||(legacy==="employee"&&setting("employee_hash"))){
-        ROLE=legacy;await saveSession();
+      if((legacy==="owner"&&setting("owner_hash"))||(legacy==="employee"&&setting("employee_hash")))ROLE=legacy;
+    }else{
+      await loadAll(["settings"]);
+      const savedRole=restoreSession();
+      if(savedRole){
+        try{applyServerSession(await api("load"));await saveSession()}
+        catch(e){clearSessionAndDrafts();ROLE=null;
+          if(e.status!==401)throw e;}
       }
     }
-    if(ROLE)await loadForRole(ROLE);
-  }catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Could not connect to the database</h1><p class="note">${esc(e.message)}</p><p class="note">Check the Supabase URL/key in CONFIG, or clear both to run in demo mode.</p></div></div>`;return}
+  }catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Could not connect to the database</h1><p class="note">${esc(e.message)}</p><p class="note">Check the internet connection and open the app again.</p></div></div>`;return}
   if(ROLE){
     if(TAB==="stock"){
       const d=readDraft("stock");
