@@ -138,14 +138,17 @@
   .sample-img{pointer-events:auto;-webkit-touch-callout:none}
   body.sample-open header,body.sample-open #greeting,body.sample-open nav{display:none !important}
   body.sample-open main{padding:0;overflow:hidden;animation:none !important;transform:none !important}
-  .sample-viewer{position:fixed;inset:0;width:100vw;height:100dvh;z-index:999;display:flex;flex-direction:column;background:#0b1d38;color:#fff}
+  .sample-viewer{position:fixed;inset:0;width:100vw;height:100dvh;z-index:999;display:flex;flex-direction:column;background:#fff;color:#fff}
   .sample-head{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:calc(58px + env(safe-area-inset-top)) 9px 6px;background:rgba(11,29,56,.97);border-bottom:1px solid rgba(255,255,255,.16)}
   .sample-head-text{flex:1;min-width:0}
   .sample-head h2{margin:0;color:#fff;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sample-head p{display:none}
   .sample-close{flex:0 0 auto;width:38px;height:38px;border:1px solid rgba(255,255,255,.4);border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:24px;line-height:1;cursor:pointer;font-family:inherit}
   .sample-close:active{transform:scale(.94);background:rgba(255,255,255,.22)}
-  .sample-scroll{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#dfe7ef;touch-action:pan-x pan-y pinch-zoom}
+  .sample-scroll{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;padding:0;touch-action:pan-x pan-y pinch-zoom}
+  .sample-page{background:#fff;margin:0;padding:0;line-height:0}
+  .sample-page+.sample-page{border-top:1px solid #eef1f4}
+  .sample-viewer.controls-hidden .sample-scroll{padding:0}
   .sample-img{width:100%;height:auto;border:0;border-radius:0;background:#fff;display:block;box-shadow:none;touch-action:pan-x pan-y pinch-zoom;animation:none}
   .sample-foot{flex:0 0 auto;padding:6px 9px calc(84px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
   .sample-note{display:none}
@@ -153,7 +156,7 @@
   .sample-nav .btn{flex:0 0 auto;padding:9px 16px}
   .sample-nav .count{flex:1;text-align:center;font-weight:800;color:#fff}
   .sample-viewer.controls-hidden .sample-head,.sample-viewer.controls-hidden .sample-foot{display:none}
-  .sample-show-controls{display:none;position:fixed;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1001;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(11,29,56,.45);color:rgba(255,255,255,.9);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;opacity:.75;transition:opacity .4s ease}
+  .sample-show-controls{display:none;position:fixed;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1001;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(11,29,56,.45);color:rgba(255,255,255,.9);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;opacity:.75;transition:opacity .4s ease}
   .sample-viewer.controls-hidden .sample-show-controls{display:block;animation:sampleControlsFade 1.2s ease 3s forwards}
   .sample-show-controls:active{opacity:1}
   @keyframes sampleControlsFade{to{opacity:.22}}
@@ -1203,7 +1206,9 @@ function renderSample(){
       ${orderButtonHtml(n, true)}</div>`;
     return;
   }
-  state.sampleIndex = Math.min(state.sampleIndex, urls.length - 1);
+  state.sampleIndex = Math.max(0, Math.min(state.sampleIndex, urls.length - 1));
+  const oldScrollBox = main.querySelector(".sample-scroll");
+  const keepScrollTop = oldScrollBox ? oldScrollBox.scrollTop : null;
   document.body.classList.add("sample-open");
   main.innerHTML = `
     <section class="sample-viewer${state.sampleLandscape ? " landscape" : ""}${state.sampleControlsHidden ? " controls-hidden" : ""}" aria-label="Sample viewer">
@@ -1221,7 +1226,7 @@ function renderSample(){
         <button class="sample-close" data-action="sample-close" aria-label="Close sample">&times;</button>
       </div>
       <div class="sample-scroll" data-action="sample-page-tap">
-        <img class="sample-img" id="sampleImg" draggable="false" oncontextmenu="return false" style="width:${Math.round(state.sampleZoom * 100)}%" src="${esc(urls[state.sampleIndex])}" alt="Sample page ${state.sampleIndex + 1}">
+        ${urls.map((u, i) => `<div class="sample-page" data-sample-page="${i}"><img class="sample-img" ${i===0 ? 'id="sampleImg"' : ""} draggable="false" oncontextmenu="return false" style="width:${Math.round(state.sampleZoom * 100)}%" src="${esc(u)}" alt="Sample page ${i + 1}"></div>`).join("")}
       </div>
       <div class="sample-foot">
         <div class="sample-nav">
@@ -1239,19 +1244,41 @@ function renderSample(){
   main.querySelectorAll("[data-action='sample-fullscreen']").forEach(btn => {
     btn.addEventListener("click", e => { e.stopPropagation(); toggleSampleFullscreen(); });
   });
-  // Full screen me kinare ke arrow: page badle, controls hidden hi rahen.
-  main.querySelectorAll(".sample-edge").forEach(btn => {
+  const scrollBox = main.querySelector(".sample-scroll");
+  const pageEls = [...main.querySelectorAll("[data-sample-page]")];
+  const updateSampleNav = () => {
+    const count = main.querySelector(".sample-nav .count");
+    if (count) count.textContent = "Page " + (state.sampleIndex + 1) + " / " + urls.length;
+    main.querySelectorAll("[data-action='sample-prev']").forEach(b => { b.disabled = state.sampleIndex === 0; });
+    main.querySelectorAll("[data-action='sample-next']").forEach(b => { b.disabled = state.sampleIndex === urls.length - 1; });
+  };
+  const goToSamplePage = (index, smooth) => {
+    state.sampleIndex = Math.max(0, Math.min(urls.length - 1, index));
+    const target = pageEls[state.sampleIndex];
+    if (scrollBox && target){
+      const top = target.offsetTop || 0;
+      if (smooth && scrollBox.scrollTo) { try { scrollBox.scrollTo({ top, behavior:"smooth" }); } catch(e){ scrollBox.scrollTop = top; } }
+      else scrollBox.scrollTop = top;
+    }
+    updateSampleNav();
+  };
+  // Prev/Next + kinare ke arrow: usi page par scroll, controls hidden hi rahen.
+  main.querySelectorAll("[data-action='sample-prev'],[data-action='sample-next']").forEach(btn => {
     btn.addEventListener("click", e => {
       e.stopPropagation();
       if (btn.disabled) return;
-      state.sampleIndex += btn.classList.contains("sample-edge-next") ? 1 : -1;
-      state.sampleIndex = Math.max(0, Math.min(urls.length - 1, state.sampleIndex));
-      renderSample();
+      goToSamplePage(state.sampleIndex + (btn.dataset.action === "sample-next" ? 1 : -1), true);
     });
   });
-  // Full screen me swipe left/right: next/prev page, controls hidden hi rahen.
-  const scrollBox = main.querySelector(".sample-scroll");
   if (scrollBox){
+    // Scroll ke hisaab se Page x/y badle (PDF jaisa continuous scroll).
+    scrollBox.addEventListener("scroll", () => {
+      const mid = scrollBox.scrollTop + (scrollBox.clientHeight || 0) / 2;
+      let current = 0;
+      pageEls.forEach((el, i) => { if ((el.offsetTop || 0) <= mid) current = i; });
+      if (current !== state.sampleIndex){ state.sampleIndex = current; updateSampleNav(); }
+    }, { passive:true });
+    // Full screen me swipe left/right: next/prev page par scroll, controls hidden hi rahen.
     let touchX = null, touchY = null;
     scrollBox.addEventListener("touchstart", e => {
       const t = e.changedTouches && e.changedTouches[0];
@@ -1265,11 +1292,15 @@ function renderSample(){
       if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       const nextIndex = state.sampleIndex + (dx < 0 ? 1 : -1);
       if (nextIndex < 0 || nextIndex > urls.length - 1) return;
-      state.sampleIndex = nextIndex;
       state.sampleSwipeAt = Date.now();
-      renderSample();
+      goToSamplePage(nextIndex, true);
     }, { passive:true });
+    // Rerender (zoom/fullscreen/rotate) par wahi jagah bani rahe;
+    // naya khula ho to chune hue page par jaye.
+    if (keepScrollTop !== null && keepScrollTop > 0) scrollBox.scrollTop = keepScrollTop;
+    else if (state.sampleIndex > 0) goToSamplePage(state.sampleIndex, false);
   }
+  updateSampleNav();
 }
 
 function renderOrder(){
@@ -2048,7 +2079,7 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample-close"){ const prev = state.stack.pop() || "home"; show(prev, false); }
   else if (action === "sample-prev"){ state.sampleIndex = Math.max(0, state.sampleIndex - 1); renderSample(); }
-  else if (action === "sample-next"){ state.sampleIndex += 1; renderSample(); }
+  else if (action === "sample-next"){ state.sampleIndex = Math.min(state.sampleIndex + 1, 99); renderSample(); }
   else if (action === "sample-rotate"){
     state.sampleLandscape = !state.sampleLandscape; renderSample();
     try {
