@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Study Notes</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overscroll-behavior:none}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;background:#eef4f3;color:#14201e;font-size:16px}
+  #app{display:flex;flex-direction:column;height:100dvh;max-width:560px;margin:0 auto;background:#f7faf9;box-shadow:0 0 24px rgba(15,60,55,.10)}
+  header{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 14px;display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  #backBtn{width:40px;height:40px;border:0;border-radius:12px;background:rgba(255,255,255,.16);color:#fff;font-size:20px;cursor:pointer;flex:0 0 auto}
+  #backBtn:disabled{opacity:.35}
+  .logo{width:42px;height:42px;border-radius:12px;background:#fff;color:#0f766e;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;flex:0 0 auto}
+  header h1{font-size:20px;margin:0;line-height:1.15}
+  header .sub{font-size:12.5px;opacity:.88;margin-top:2px}
+  main{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:14px 14px 22px;-webkit-overflow-scrolling:touch}
+  nav{flex:0 0 auto;display:flex;background:#fff;border-top:1px solid #dce7e4;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1;border:0;background:none;padding:7px 2px 5px;border-radius:12px;color:#5b6f6b;font-size:12px;font-weight:600;cursor:pointer}
+  nav button .ic{display:block;font-size:20px;line-height:1.15}
+  nav button.on{background:#e0f2f1;color:#0f766e}
+  h2{font-size:18px;margin:18px 2px 10px}
+  h2:first-child{margin-top:2px}
+  .card{background:#fff;border:1px solid #e2ebe8;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(15,60,55,.05)}
+  .search{width:100%;padding:13px 14px;border:1.5px solid #cfe0dc;border-radius:14px;font-size:16px;background:#fff;outline:none}
+  .search:focus{border-color:#0f766e}
+  .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .cat{background:#fff;border:1px solid #e2ebe8;border-radius:14px;padding:14px 6px;text-align:center;font-weight:700;font-size:14.5px;cursor:pointer;color:#173b37}
+  .cat:active{background:#e0f2f1}
+  .cat .n{display:block;font-size:11.5px;color:#7a8f8b;font-weight:600;margin-top:3px}
+  .note h3{margin:0 0 5px;font-size:16.5px;line-height:1.3}
+  .meta{font-size:13px;color:#5b6f6b;line-height:1.55}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  .price{font-size:19px;font-weight:800;color:#0f766e}
+  .pages{font-size:13px;color:#5b6f6b}
+  .badge{display:inline-block;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px;margin-left:6px}
+  .tag{display:inline-block;background:#e0f2f1;color:#115e59;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin:2px 3px 2px 0}
+  .btn{display:inline-block;border:0;border-radius:12px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none;text-align:center}
+  .btn.primary{background:#0f766e;color:#fff}
+  .btn.sec{background:#e7f1ef;color:#115e59}
+  .btn.wa{background:#22a35a;color:#fff}
+  .btn.danger{background:#fee2e2;color:#b91c1c}
+  .btn.block{display:block;width:100%;margin-top:10px}
+  .btn:active{transform:scale(.98)}
+  label{display:block;font-size:13.5px;font-weight:700;color:#33514d;margin:12px 0 5px}
+  input,select,textarea{width:100%;padding:12px;border:1.5px solid #cfe0dc;border-radius:12px;font-size:16px;background:#fff;outline:none;font-family:inherit}
+  input:focus,select:focus,textarea:focus{border-color:#0f766e}
+  textarea{min-height:84px;resize:vertical}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .note-text{font-size:13.5px;color:#5b6f6b;line-height:1.55}
+  .empty{text-align:center;color:#7a8f8b;padding:28px 12px;font-size:15px}
+  .sample-img{width:100%;border:1px solid #e2ebe8;border-radius:12px;background:#fff;display:block}
+  .sample-nav{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .sample-nav .count{flex:1;text-align:center;font-weight:700;color:#33514d}
+  .upi-box{background:#f0fdf9;border:1.5px dashed #14b8a6;border-radius:14px;padding:14px;text-align:center;margin-top:12px}
+  .upi-id{font-size:17px;font-weight:800;word-break:break-all;color:#115e59}
+  #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#14201e;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;text-align:center;z-index:50}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .admin-item{border-top:1px solid #edf3f1;padding:10px 0}
+  .admin-item:first-of-type{border-top:0}
+  .small{font-size:12.5px;color:#7a8f8b}
+  /* ===== Halki animation — smart feel, app slow nahi ===== */
+  @keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes viewIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes sampleIn{from{opacity:0;transform:translateX(26px) scale(.99)}to{opacity:1;transform:translateX(0) scale(1)}}
+  @keyframes popIn{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
+  main.view-anim{animation:viewIn .28s ease both}
+  .card,.cat{animation:riseIn .38s ease both}
+  .card:nth-of-type(2),.cat:nth-child(2){animation-delay:.04s}
+  .card:nth-of-type(3),.cat:nth-child(3){animation-delay:.08s}
+  .card:nth-of-type(4),.cat:nth-child(4){animation-delay:.12s}
+  .card:nth-of-type(5),.cat:nth-child(5){animation-delay:.16s}
+  .card:nth-of-type(6),.cat:nth-child(6){animation-delay:.20s}
+  .cat{transition:transform .15s ease,background .15s ease,box-shadow .15s ease}
+  .cat:active{transform:scale(.95);background:#e0f2f1;box-shadow:0 2px 10px rgba(15,118,110,.18)}
+  .btn{transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+  .btn:hover{filter:brightness(1.05)}
+  .btn:active{transform:scale(.96);box-shadow:0 2px 8px rgba(15,60,55,.18)}
+  nav button{transition:background .2s ease,color .2s ease}
+  nav button.on .ic{animation:popIn .3s ease both}
+  .sample-img{animation:sampleIn .32s ease both}
+  .tag,.badge{animation:popIn .3s ease both}
+  input,select,textarea{transition:border-color .18s ease,box-shadow .18s ease}
+  input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(20,184,166,.18)}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="backBtn" aria-label="Back" disabled>&larr;</button>
+    <div class="logo">N</div>
+    <div class="grow">
+      <h1 id="shopName">Study Notes</h1>
+      <div class="sub">Nursery to MBBS &amp; B.Tech notes</div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <nav id="tabs">
+    <button data-tab="home" class="on"><span class="ic">&#8962;</span>Home</button>
+    <button data-tab="notes"><span class="ic">&#128218;</span>Notes</button>
+    <button data-tab="requirement"><span class="ic">&#9998;</span>Requirement</button>
+    <button data-tab="admin"><span class="ic">&#128274;</span>Admin</button>
+  </nav>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ================= CONFIG — yahi badalna hai ================= */
+const CONFIG = {
+  shopName: "Study Notes",
+  whatsappNumber: "91XXXXXXXXXX",   // Apna WhatsApp number, 91 ke saath, bina + aur bina space
+  upiId: "yourname@upi",            // Apni UPI ID (PhonePe/GPay/Paytm wali)
+  upiName: "Study Notes",           // UPI par dikhne wala naam
+  adminPin: "1234"                  // Admin PIN — zaroor badal lena
+};
+/* ============================================================ */
+
+const CATEGORIES = ["Nursery","Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10","Class 11","Class 12","MBBS","B.Tech"];
+const LS_NOTES = "notesApp.notes.v1";
+const LS_REQ = "notesApp.requirements.v1";
+const LS_ORDERS = "notesApp.orders.v1";
+
+function samplePage(title, line1, line2, pageNo){
+  const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='640' height='860'>"
+    + "<rect width='640' height='860' fill='#ffffff'/>"
+    + "<rect width='640' height='86' fill='#0f766e'/>"
+    + "<text x='36' y='54' font-family='Arial' font-size='27' font-weight='bold' fill='#ffffff'>" + esc(title) + "</text>"
+    + "<text x='36' y='150' font-family='Arial' font-size='21' fill='#173b37'>" + esc(line1) + "</text>"
+    + "<text x='36' y='192' font-family='Arial' font-size='21' fill='#173b37'>" + esc(line2) + "</text>"
+    + [0,1,2,3,4,5,6,7].map(i => "<rect x='36' y='" + (250 + i*56) + "' width='" + (560 - (i%3)*70) + "' height='13' rx='6' fill='#d7e5e1'/>").join("")
+    + "<text x='36' y='820' font-family='Arial' font-size='18' fill='#7a8f8b'>Sample page " + pageNo + " — full notes after payment</text>"
+    + "</svg>";
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function demoNotes(){
+  const d = (id, cls, subject, chapter, topic, title, pages, price) => ({
+    id, cls, subject, chapter, topic, title, pages, price, demo: true,
+    sampleUrls: [samplePage(title, cls + " · " + subject, chapter + " — " + topic, 1),
+                 samplePage(title, "Key points and diagrams", "Easy language, exam ready", 2)]
+  });
+  return [
+    d("demo1","Class 10","Science","Light","Reflection and Refraction","Light — Reflection and Refraction Notes",18,99),
+    d("demo2","Class 12","Biology","Human Health and Disease","Immunity","Human Health and Disease Notes",24,149),
+    d("demo3","MBBS","Anatomy","Upper Limb","Brachial Plexus","Upper Limb Anatomy Notes",40,299),
+    d("demo4","B.Tech","Engineering Maths","Differential Equations","First Order Equations","Engineering Maths Notes",32,199),
+    d("demo5","Nursery","English","Alphabets","A to Z with Pictures","English Alphabets Workbook Notes",26,79),
+    d("demo6","Class 5","Maths","Fractions","Addition of Fractions","Fractions Made Easy Notes",14,69)
+  ];
+}
+
+function load(key, fallback){
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch(e){ return fallback; }
+}
+function save(key, value){ try { localStorage.setItem(key, JSON.stringify(value)); } catch(e){} }
+
+let notes = load(LS_NOTES, null);
+if (!Array.isArray(notes)) { notes = demoNotes(); save(LS_NOTES, notes); }
+let requirements = load(LS_REQ, []);
+let orders = load(LS_ORDERS, []);
+let adminOn = sessionStorage.getItem("notesApp.admin") === "1";
+
+const state = { view:"home", stack:[], search:"", filterClass:"", filterSubject:"",
+                sampleNote:null, sampleIndex:0, orderNote:null, editId:null };
+
+const $ = s => document.querySelector(s);
+const main = $("#main");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2600);
+}
+function waLink(text){
+  return "https://wa.me/" + CONFIG.whatsappNumber.replace(/[^0-9]/g,"") + "?text=" + encodeURIComponent(text);
+}
+function subjectsFor(cls){
+  return [...new Set(notes.filter(n => !cls || n.cls === cls).map(n => n.subject).filter(Boolean))].sort();
+}
+function filteredNotes(){
+  const q = state.search.trim().toLowerCase();
+  return notes.filter(n => {
+    if (state.filterClass && n.cls !== state.filterClass) return false;
+    if (state.filterSubject && n.subject !== state.filterSubject) return false;
+    if (!q) return true;
+    return [n.cls, n.subject, n.chapter, n.topic, n.title].join(" ").toLowerCase().includes(q);
+  });
+}
+
+function noteCard(n){
+  return `<div class="card note" data-note-card="${esc(n.id)}">
+    <h3>${esc(n.title)}${n.demo ? '<span class="badge">Demo</span>' : ""}</h3>
+    <div><span class="tag">${esc(n.cls)}</span><span class="tag">${esc(n.subject)}</span></div>
+    <div class="meta">Chapter: ${esc(n.chapter)}<br>Topic: ${esc(n.topic)}</div>
+    <div class="row" style="margin-top:10px">
+      <span class="price">${money(n.price)}</span>
+      <span class="pages">${esc(n.pages)} pages</span>
+      <span class="grow"></span>
+      <button class="btn sec" data-action="sample" data-id="${esc(n.id)}">Sample</button>
+      <button class="btn primary" data-action="order" data-id="${esc(n.id)}">Buy / Order</button>
+    </div>
+  </div>`;
+}
+
+function renderHome(){
+  const latest = notes.slice(-4).reverse();
+  const counts = {};
+  notes.forEach(n => counts[n.cls] = (counts[n.cls] || 0) + 1);
+  main.innerHTML = `
+    <input class="search" id="homeSearch" type="search" placeholder="Search notes — e.g. Class 10 Science Light" value="${esc(state.search)}">
+    <h2>Choose your class</h2>
+    <div class="cats">
+      ${CATEGORIES.map(c => `<button class="cat" data-action="category" data-cls="${esc(c)}">${esc(c)}<span class="n">${counts[c] || 0} notes</span></button>`).join("")}
+    </div>
+    <h2>Latest notes</h2>
+    ${latest.length ? latest.map(noteCard).join("") : '<div class="card empty">No notes yet.</div>'}
+    <div class="card">
+      <b>Notes nahi mila?</b>
+      <p class="note-text">Apni requirement bhej do — class, subject, chapter aur topic batao. Notes taiyar karke WhatsApp par bhej diye jayenge.</p>
+      <button class="btn primary block" data-action="goto" data-view="requirement">Send requirement</button>
+    </div>`;
+  $("#homeSearch").addEventListener("input", e => {
+    state.search = e.target.value;
+    if (state.search.trim().length >= 2) show("notes", false);
+  });
+}
+
+function renderNotes(){
+  const list = filteredNotes();
+  main.innerHTML = `
+    <input class="search" id="listSearch" type="search" placeholder="Search — class, subject, chapter, topic" value="${esc(state.search)}">
+    <div class="grid2" style="margin-top:10px">
+      <div><label>Class / Course</label>
+        <select id="filterClass"><option value="">All classes</option>
+        ${CATEGORIES.map(c => `<option ${state.filterClass===c?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      <div><label>Subject</label>
+        <select id="filterSubject"><option value="">All subjects</option>
+        ${subjectsFor(state.filterClass).map(s => `<option ${state.filterSubject===s?"selected":""}>${esc(s)}</option>`).join("")}</select></div>
+    </div>
+    <h2>${list.length} notes</h2>
+    <div id="notesList">${list.length ? list.map(noteCard).join("") : '<div class="card empty">No notes found. Try another search, or send a requirement.</div>'}</div>`;
+  $("#listSearch").addEventListener("input", e => { state.search = e.target.value; refreshList(); });
+  $("#filterClass").addEventListener("change", e => { state.filterClass = e.target.value; state.filterSubject = ""; renderNotes(); });
+  $("#filterSubject").addEventListener("change", e => { state.filterSubject = e.target.value; refreshList(); });
+}
+function refreshList(){
+  const list = filteredNotes();
+  const box = $("#notesList");
+  if (box) box.innerHTML = list.length ? list.map(noteCard).join("") : '<div class="card empty">No notes found. Try another search, or send a requirement.</div>';
+  const h = main.querySelector("h2"); if (h) h.textContent = list.length + " notes";
+}
+
+function renderSample(){
+  const n = state.sampleNote;
+  if (!n) { show("notes", false); return; }
+  const urls = Array.isArray(n.sampleUrls) ? n.sampleUrls.filter(Boolean) : [];
+  if (!urls.length){
+    main.innerHTML = `<div class="card"><h3 style="margin-top:0">${esc(n.title)}</h3>
+      <p class="note-text">Sample abhi available nahi hai. WhatsApp par maango, sample bhej diya jayega.</p>
+      <a class="btn wa block" target="_blank" rel="noopener" href="${waLink("Namaste, mujhe is notes ka sample chahiye: " + n.title + " (" + n.cls + " " + n.subject + ")")}">WhatsApp par sample maango</a>
+      <button class="btn primary block" data-action="order" data-id="${esc(n.id)}">Buy / Order — ${money(n.price)}</button></div>`;
+    return;
+  }
+  state.sampleIndex = Math.min(state.sampleIndex, urls.length - 1);
+  main.innerHTML = `
+    <h2>${esc(n.title)}${n.demo ? '<span class="badge">Demo</span>' : ""}</h2>
+    <p class="note-text">${esc(n.cls)} · ${esc(n.subject)} · ${esc(n.chapter)} — ${esc(n.topic)}<br>
+    Ye sirf sample hai. Full notes (${esc(n.pages)} pages) payment ke baad WhatsApp par bheje jayenge.</p>
+    <img class="sample-img" id="sampleImg" src="${esc(urls[state.sampleIndex])}" alt="Sample page ${state.sampleIndex + 1}">
+    <div class="sample-nav">
+      <button class="btn sec" data-action="sample-prev" ${state.sampleIndex===0?"disabled":""}>&larr; Prev</button>
+      <span class="count">Page ${state.sampleIndex + 1} / ${urls.length}</span>
+      <button class="btn sec" data-action="sample-next" ${state.sampleIndex===urls.length-1?"disabled":""}>Next &rarr;</button>
+    </div>
+    <button class="btn primary block" data-action="order" data-id="${esc(n.id)}">Buy / Order — ${money(n.price)}</button>`;
+}
+
+function renderOrder(){
+  const n = state.orderNote;
+  if (!n) { show("notes", false); return; }
+  const upiLink = "upi://pay?pa=" + encodeURIComponent(CONFIG.upiId)
+    + "&pn=" + encodeURIComponent(CONFIG.upiName)
+    + "&am=" + encodeURIComponent(Number(n.price || 0).toFixed(2))
+    + "&cu=INR&tn=" + encodeURIComponent(n.title);
+  main.innerHTML = `
+    <h2>Order notes</h2>
+    <div class="card note">
+      <h3>${esc(n.title)}${n.demo ? '<span class="badge">Demo</span>' : ""}</h3>
+      <div class="meta">${esc(n.cls)} · ${esc(n.subject)} · ${esc(n.chapter)} — ${esc(n.topic)}<br>${esc(n.pages)} pages</div>
+      <div class="row" style="margin-top:8px"><span class="price">${money(n.price)}</span></div>
+    </div>
+    <div class="card">
+      <label>Your name *</label><input id="ordName" placeholder="e.g. Rahul Kumar" autocomplete="name">
+      <label>Mobile / WhatsApp number *</label><input id="ordMobile" type="tel" inputmode="tel" placeholder="e.g. 9876543210" autocomplete="tel">
+      <div class="upi-box">
+        <div class="note-text">UPI se payment karo</div>
+        <div class="upi-id" id="upiIdText">${esc(CONFIG.upiId)}</div>
+        <div class="note-text">Amount: <b>${money(n.price)}</b></div>
+        <a class="btn primary block" id="upiPayBtn" href="${upiLink}">UPI app se ${money(n.price)} pay karo</a>
+        <button class="btn sec block" data-action="copy-upi">UPI ID copy karo</button>
+      </div>
+      <p class="note-text" style="margin-top:12px">Payment ke baad screenshot WhatsApp par bhejo. <b>Full notes payment confirm hote hi WhatsApp par bhej diye jayenge.</b></p>
+      <button class="btn wa block" id="ordWaBtn">Payment ho gaya, screenshot WhatsApp karo</button>
+    </div>`;
+  $("#ordWaBtn").addEventListener("click", () => {
+    const name = $("#ordName").value.trim();
+    const mobile = $("#ordMobile").value.trim();
+    if (!name || mobile.replace(/\D/g,"").length < 10){ toast("Naam aur sahi mobile number bharo"); return; }
+    const order = { id: Date.now(), noteId: n.id, title: n.title, cls: n.cls, subject: n.subject,
+                    price: n.price, name, mobile, date: new Date().toISOString() };
+    orders.push(order); save(LS_ORDERS, orders);
+    const text = "Namaste, maine notes ke liye payment kar diya hai. Screenshot bhej raha hu.\n"
+      + "Notes: " + n.title + "\nClass: " + n.cls + " · Subject: " + n.subject
+      + "\nAmount: ₹" + n.price + "\nNaam: " + name + "\nMobile: " + mobile;
+    window.open(waLink(text), "_blank");
+    toast("Order save ho gaya");
+  });
+}
+
+function renderRequirement(){
+  main.innerHTML = `
+    <h2>Notes ki requirement bhejo</h2>
+    <p class="note-text">Jo notes chahiye wo yaha batao. Taiyar karke WhatsApp par bhej diye jayenge.</p>
+    <div class="card">
+      <label>Class / Course *</label>
+      <select id="reqClass"><option value="">Choose karo</option>${CATEGORIES.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+      <label>Subject *</label><input id="reqSubject" placeholder="e.g. Science">
+      <label>Chapter</label><input id="reqChapter" placeholder="e.g. Light">
+      <label>Topic</label><input id="reqTopic" placeholder="e.g. Reflection and Refraction">
+      <label>Deadline (kab tak chahiye)</label><input id="reqDeadline" type="date">
+      <label>Your name</label><input id="reqName" placeholder="e.g. Rahul Kumar">
+      <label>Mobile / WhatsApp number *</label><input id="reqMobile" type="tel" inputmode="tel" placeholder="e.g. 9876543210">
+      <button class="btn primary block" id="reqSave">Requirement save karo</button>
+      <button class="btn wa block" id="reqWa">WhatsApp par bhejo</button>
+      <p class="note-text" id="reqDone" style="margin-top:10px"></p>
+    </div>`;
+  const collect = () => ({
+    id: Date.now(),
+    cls: $("#reqClass").value, subject: $("#reqSubject").value.trim(),
+    chapter: $("#reqChapter").value.trim(), topic: $("#reqTopic").value.trim(),
+    deadline: $("#reqDeadline").value, name: $("#reqName").value.trim(),
+    mobile: $("#reqMobile").value.trim(), date: new Date().toISOString()
+  });
+  const valid = r => r.cls && r.subject && r.mobile.replace(/\D/g,"").length >= 10;
+  $("#reqSave").addEventListener("click", () => {
+    const r = collect();
+    if (!valid(r)){ toast("Class, subject aur sahi mobile number bharo"); return; }
+    requirements.push(r); save(LS_REQ, requirements);
+    $("#reqDone").textContent = "Requirement save ho gayi. WhatsApp par bhi bhej do taaki jaldi mile.";
+    toast("Requirement save ho gayi");
+  });
+  $("#reqWa").addEventListener("click", () => {
+    const r = collect();
+    if (!valid(r)){ toast("Class, subject aur sahi mobile number bharo"); return; }
+    if (!requirements.some(x => x.id === r.id)){ requirements.push(r); save(LS_REQ, requirements); }
+    const text = "Namaste, mujhe notes chahiye.\nClass: " + r.cls + "\nSubject: " + r.subject
+      + (r.chapter ? "\nChapter: " + r.chapter : "") + (r.topic ? "\nTopic: " + r.topic : "")
+      + (r.deadline ? "\nDeadline: " + r.deadline : "")
+      + (r.name ? "\nNaam: " + r.name : "") + "\nMobile: " + r.mobile;
+    window.open(waLink(text), "_blank");
+  });
+}
+
+function renderAdmin(){
+  if (!adminOn){
+    main.innerHTML = `<h2>Admin</h2><div class="card">
+      <label>Admin PIN</label><input id="pinInput" type="password" inputmode="numeric" placeholder="PIN dalo">
+      <button class="btn primary block" id="pinBtn">Open admin</button></div>`;
+    $("#pinBtn").addEventListener("click", () => {
+      if ($("#pinInput").value === CONFIG.adminPin){
+        adminOn = true; sessionStorage.setItem("notesApp.admin","1"); renderAdmin();
+      } else toast("Galat PIN");
+    });
+    return;
+  }
+  const edit = notes.find(n => n.id === state.editId) || {};
+  main.innerHTML = `
+    <h2>${state.editId ? "Edit notes" : "Add new notes"}</h2>
+    <div class="card">
+      <label>Title *</label><input id="aTitle" value="${esc(edit.title || "")}" placeholder="e.g. Light — Reflection Notes">
+      <div class="grid2">
+        <div><label>Class / Course *</label><select id="aClass">${CATEGORIES.map(c => `<option ${edit.cls===c?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+        <div><label>Subject *</label><input id="aSubject" value="${esc(edit.subject || "")}" placeholder="e.g. Science"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Chapter</label><input id="aChapter" value="${esc(edit.chapter || "")}"></div>
+        <div><label>Topic</label><input id="aTopic" value="${esc(edit.topic || "")}"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Total pages</label><input id="aPages" type="number" min="1" value="${esc(edit.pages || "")}"></div>
+        <div><label>Price (₹)</label><input id="aPrice" type="number" min="0" value="${esc(edit.price == null ? "" : edit.price)}"></div>
+      </div>
+      <label>Sample image links (ek line me ek link, sirf 1-2 page)</label>
+      <textarea id="aSamples" placeholder="https://.../sample-page-1.jpg">${esc((edit.sampleUrls || []).filter(u => !u.startsWith("data:")).join("\n"))}</textarea>
+      <p class="note-text">Sirf sample page ka link rakho. Full notes app me mat rakho — payment ke baad WhatsApp par bhejo.</p>
+      <button class="btn primary block" id="aSave">${state.editId ? "Save changes" : "Add notes"}</button>
+      ${state.editId ? '<button class="btn sec block" data-action="admin-cancel">Cancel</button>' : ""}
+    </div>
+
+    <h2>All notes (${notes.length})</h2>
+    <div class="card">${notes.length ? notes.map(n => `
+      <div class="admin-item"><b>${esc(n.title)}</b>${n.demo ? '<span class="badge">Demo</span>' : ""}
+        <div class="small">${esc(n.cls)} · ${esc(n.subject)} · ${esc(n.pages)} pages · ${money(n.price)}</div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn sec" data-action="admin-edit" data-id="${esc(n.id)}">Edit</button>
+          <button class="btn danger" data-action="admin-delete" data-id="${esc(n.id)}">Delete</button>
+        </div></div>`).join("") : '<div class="empty">No notes yet.</div>'}
+    </div>
+
+    <h2>Listing dusre phone par le jao</h2>
+    <div class="card">
+      <button class="btn sec block" id="exportBtn">Export listing (JSON file)</button>
+      <label>Import — JSON file chuno</label><input id="importFile" type="file" accept=".json,application/json">
+      <label>Ya JSON yaha paste karo</label><textarea id="importText" placeholder="Export wala JSON paste karo"></textarea>
+      <button class="btn primary block" id="importBtn">Import karo</button>
+    </div>
+
+    <h2>Requirements (${requirements.length})</h2>
+    <div class="card">${requirements.length ? requirements.slice().reverse().map(r => `
+      <div class="admin-item"><b>${esc(r.cls)} · ${esc(r.subject)}</b>
+      <div class="small">${esc(r.chapter)} ${esc(r.topic)} ${r.deadline ? "· Deadline " + esc(r.deadline) : ""}<br>${esc(r.name)} · ${esc(r.mobile)}</div></div>`).join("")
+      : '<div class="empty">Abhi koi requirement nahi.</div>'}</div>
+
+    <h2>Orders (${orders.length})</h2>
+    <div class="card">${orders.length ? orders.slice().reverse().map(o => `
+      <div class="admin-item"><b>${esc(o.title)}</b>
+      <div class="small">${money(o.price)} · ${esc(o.name)} · ${esc(o.mobile)}</div></div>`).join("")
+      : '<div class="empty">Abhi koi order nahi.</div>'}</div>
+
+    <button class="btn danger block" data-action="admin-logout">Admin band karo</button>`;
+
+  $("#aSave").addEventListener("click", () => {
+    const title = $("#aTitle").value.trim(), subject = $("#aSubject").value.trim();
+    if (!title || !subject){ toast("Title aur subject bharo"); return; }
+    const data = {
+      title, cls: $("#aClass").value, subject,
+      chapter: $("#aChapter").value.trim(), topic: $("#aTopic").value.trim(),
+      pages: Number($("#aPages").value) || 0, price: Number($("#aPrice").value) || 0,
+      sampleUrls: $("#aSamples").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 2),
+      demo: false
+    };
+    if (state.editId){
+      const i = notes.findIndex(n => n.id === state.editId);
+      if (i >= 0) notes[i] = Object.assign({}, notes[i], data);
+      state.editId = null; toast("Notes update ho gaya");
+    } else {
+      notes.push(Object.assign({ id: "n" + Date.now() }, data));
+      toast("Notes add ho gaya");
+    }
+    save(LS_NOTES, notes); renderAdmin();
+  });
+  $("#exportBtn").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(notes, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "notes-listing.json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  const doImport = text => {
+    try {
+      const arr = JSON.parse(text);
+      if (!Array.isArray(arr) || !arr.every(n => n && n.title && n.cls)) throw new Error("bad");
+      notes = arr; save(LS_NOTES, notes); state.editId = null;
+      toast("Listing import ho gayi"); renderAdmin();
+    } catch(e){ toast("Ye JSON sahi nahi hai"); }
+  };
+  $("#importBtn").addEventListener("click", () => doImport($("#importText").value));
+  $("#importFile").addEventListener("change", e => {
+    const f = e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => doImport(String(reader.result));
+    reader.readAsText(f);
+  });
+}
+
+const renderers = { home: renderHome, notes: renderNotes, sample: renderSample,
+                    order: renderOrder, requirement: renderRequirement, admin: renderAdmin };
+
+function show(view, push = true){
+  if (push && state.view !== view) state.stack.push(state.view);
+  state.view = view;
+  document.querySelectorAll("#tabs button").forEach(b =>
+    b.classList.toggle("on", b.dataset.tab === view || (view === "sample" || view === "order") && b.dataset.tab === "notes"));
+  $("#backBtn").disabled = state.stack.length === 0;
+  main.scrollTop = 0;
+  main.classList.remove("view-anim"); void main.offsetWidth; main.classList.add("view-anim");
+  renderers[view]();
+}
+
+$("#backBtn").addEventListener("click", () => {
+  const prev = state.stack.pop() || "home";
+  show(prev, false);
+});
+$("#tabs").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-tab]"); if (!btn) return;
+  state.stack = []; show(btn.dataset.tab, false);
+});
+main.addEventListener("click", e => {
+  const el = e.target.closest("[data-action]"); if (!el) return;
+  const action = el.dataset.action, id = el.dataset.id;
+  const note = notes.find(n => n.id === id);
+  if (action === "category"){ state.filterClass = el.dataset.cls; state.filterSubject = ""; state.search = ""; show("notes"); }
+  else if (action === "goto"){ show(el.dataset.view); }
+  else if (action === "sample" && note){ state.sampleNote = note; state.sampleIndex = 0; show("sample"); }
+  else if (action === "order" && note){ state.orderNote = note; show("order"); }
+  else if (action === "sample-prev"){ state.sampleIndex = Math.max(0, state.sampleIndex - 1); renderSample(); }
+  else if (action === "sample-next"){ state.sampleIndex += 1; renderSample(); }
+  else if (action === "copy-upi"){
+    if (navigator.clipboard) navigator.clipboard.writeText(CONFIG.upiId).then(() => toast("UPI ID copy ho gayi"));
+    else toast(CONFIG.upiId);
+  }
+  else if (action === "admin-edit"){ state.editId = id; renderAdmin(); main.scrollTop = 0; }
+  else if (action === "admin-cancel"){ state.editId = null; renderAdmin(); }
+  else if (action === "admin-delete"){
+    if (confirm("Ye notes delete kar dein?")){
+      notes = notes.filter(n => n.id !== id); save(LS_NOTES, notes);
+      if (state.editId === id) state.editId = null;
+      toast("Delete ho gaya"); renderAdmin();
+    }
+  }
+  else if (action === "admin-logout"){
+    adminOn = false; sessionStorage.removeItem("notesApp.admin"); show("home", false);
+  }
+});
+
+$("#shopName").textContent = CONFIG.shopName;
+document.title = CONFIG.shopName;
+show("home", false);
+</script>
+</body>
+</html>
