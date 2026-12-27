@@ -191,6 +191,19 @@ nav button.on svg.ic{stroke-width:2.15}
 textarea.bigtext{width:100%;min-height:104px;resize:vertical;line-height:1.5;padding:12px}
 textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,116,144,.15)}
 .installsteps{margin:8px 0 0;padding-left:20px;line-height:1.7}
+.paidtick{display:inline-flex;align-items:center;gap:5px;background:#e3f6ec;color:#0d7a43;border:1px solid #a9dfc2;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px}
+.paidtick svg.ic{width:15px;height:15px;stroke-width:3}
+.duepill{display:inline-flex;align-items:center;gap:5px;background:#fff3e0;color:#9a5b00;border:1px solid #f0cf9a;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px}
+.serial{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:99px;background:var(--teal2);color:#fff;font-weight:800}
+.checkline{display:flex;align-items:center;gap:9px;font-weight:700;margin:10px 0}
+.checkline input{width:21px;height:21px;accent-color:var(--teal2)}
+.attcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:8px}
+.attday{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:6px 0 4px;font-family:inherit;font-size:13px;font-weight:700;color:var(--mut);cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.attday small{font-size:10.5px;font-weight:800}
+.attday.present{background:#e5f4ec;border-color:#9fd4b6;color:var(--green)}
+.attday.absent{background:#fdecec;border-color:#f2b8b8;color:var(--red)}
+.attday.half{background:#fff1de;border-color:#f3ddba;color:var(--amber)}
+.pricegrid{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
 </style>
 </head>
 <body>
@@ -253,8 +266,8 @@ const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stro
    token and returns only what the role may see. The anon key in CONFIG
    only opens the function gateway; by itself it can read/write nothing. */
 const DEMO=!CONFIG.SUPABASE_URL||!CONFIG.SUPABASE_ANON_KEY;
-let DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],settings:[]};
-const TABLES=["medicines","batches","movements","opd","bills","audit","settings"];
+let DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],payments:[],investigations:[],employees:[],attendance:[],employee_payments:[],settings:[]};
+const TABLES=["medicines","batches","movements","opd","bills","audit","payments","settings"];
 let AUTH_TOKEN="",OWNER_SET=false;
 const apiEndpoint=()=>CONFIG.API_ENDPOINT||
   (CONFIG.SUPABASE_URL?CONFIG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/clinic-api":"");
@@ -268,7 +281,7 @@ async function api(action,payload={}){
 }
 function applyServerSession(data){
   ROLE=data.role;AUTH_TOKEN=data.session_token||AUTH_TOKEN;
-  DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],settings:[],...(data.data||{})};
+  DB={medicines:[],batches:[],movements:[],opd:[],bills:[],audit:[],payments:[],investigations:[],employees:[],attendance:[],employee_payments:[],settings:[],...(data.data||{})};
   OWNER_SET=true;
 }
 async function loadAll(tables=TABLES){
@@ -599,9 +612,13 @@ function vStock(){
       <select id="sort" style="width:auto;padding:7px 10px;border-radius:99px;font-size:13px;font-weight:600">
         ${[["name","Sort: Name"],["expiry","Nearest expiry"],["days","Fewest days left"],["stock","Lowest stock"]].map(([v,l])=>`<option value="${v}" ${SORT===v?"selected":""}>${l}</option>`).join("")}
       </select></div>
+    ${isOwner()?`<div class="card"><h2>${ic("bill")} Selling prices (per unit)</h2>
+      <p class="note">Set or change the selling price of every batch, including old stock. Only you can see or change prices — the employee only sees the bill total to collect. Batches without a price: <b>${DB.batches.filter(b=>b.selling_price===null||b.selling_price===undefined||b.selling_price==="").length}</b></p>
+      <button class="btn sec" id="bulkPrice">Set batch prices</button></div>`:""}
     ${list.length?list.map(medCard).join(""):'<div class="card note">No medicines match. Add an entry from the Receive tab.</div>'}`;
   $("#q").oninput=e=>{QUERY=e.target.value;const p=e.target.selectionStart;vStock();const q=$("#q");q.focus();q.setSelectionRange(p,p)};
   $$(".chip").forEach(c=>c.onclick=()=>{FILTER=c.dataset.f;vStock()});
+  const bp=$("#bulkPrice");if(bp)bp.onclick=bulkPriceModal;
   $("#sort").onchange=e=>{SORT=e.target.value;vStock()};
   bindMedButtons();
 }
@@ -622,6 +639,7 @@ function medCard(m){
       <span><span class="k">Qty</span> <b>${b.qty_remaining}</b> left · ${bc} consumed / ${b.qty_received} received</span>
       ${b.supplier?`<span><span class="k">Supplier</span> ${esc(b.supplier)}</span>`:""}
       ${isOwner()&&b.purchase_rate?`<span><span class="k">Rate</span> ₹${esc(b.purchase_rate)}</span>`:""}
+      ${isOwner()?`<span><span class="k">Selling price</span> ${b.selling_price!==null&&b.selling_price!==undefined&&b.selling_price!==""?"₹"+esc(b.selling_price)+" / "+esc(m.unit||"unit"):'<b style="color:var(--red)">not set</b>'}</span>`:""}
       </div>
       ${isOwner()?`<div class="rowbtns"><button class="btn sec small" data-editbatch="${b.id}">${ic("edit")} Edit batch</button>
       <button class="btn danger small" data-delbatch="${b.id}">${ic("trash")} Delete</button></div>`:""}
@@ -634,6 +652,38 @@ function bindMedButtons(){
   $$("[data-delbatch]").forEach(b=>b.onclick=async()=>{if(confirm("Delete this batch?")){await remove("batches",b.dataset.delbatch);await audit("delete","Batch deleted");toast("Batch deleted");render()}});
   $$("[data-editmed]").forEach(b=>b.onclick=()=>editMedicine(b.dataset.editmed));
 }
+
+function bulkPriceModal(){
+  if(!isOwner())return;
+  const rows=DB.batches.slice().sort((a,b)=>{
+    const ma=medById(a.medicine_id)?.name||"",mb=medById(b.medicine_id)?.name||"";
+    return ma.localeCompare(mb)||String(a.expiry_date).localeCompare(String(b.expiry_date))});
+  const el=modal(`<h2>Set selling prices — per unit</h2>
+    <p class="note">Price is per tablet / bottle / vial, batch-wise. Leave blank if not set yet. Only changed prices are saved.</p>
+    <div class="searchbar">${ic("search")}<input id="bp_q" placeholder="Search medicine or batch no…"></div>
+    <div id="bp_rows">${rows.map(b=>{const m=medById(b.medicine_id)||{};return`<div class="pricegrid" data-bp-row="${b.id}" data-search="${esc((m.name+" "+(m.strength||"")+" "+(b.batch_no||"")).toLowerCase())}">
+      <div><b>${esc(m.name||"—")} ${esc(m.strength||"")}</b><div class="note">Batch ${esc(b.batch_no||"—")} · Expiry ${fmtD(b.expiry_date)} · ${esc(b.qty_remaining)} ${esc(m.unit||"")} left</div></div>
+      <input type="number" step="any" min="0" data-bp-price="${b.id}" value="${b.selling_price??""}" placeholder="₹ / ${esc(m.unit||"unit")}"></div>`}).join("")}</div>
+    <button class="btn" id="bp_save">Save prices</button>
+    <button class="btn sec" id="bp_cancel">Cancel</button>`);
+  el.querySelector("#bp_q").oninput=e=>{const q=e.target.value.toLowerCase();
+    el.querySelectorAll("[data-bp-row]").forEach(r=>r.style.display=r.dataset.search.includes(q)?"":"none")};
+  el.querySelector("#bp_cancel").onclick=()=>{el.remove();captureBaseline()};
+  el.querySelector("#bp_save").onclick=async()=>{
+    const btn=el.querySelector("#bp_save");btn.disabled=true;btn.textContent="Saving…";
+    let changed=0;
+    try{
+      for(const inp of el.querySelectorAll("[data-bp-price]")){
+        const b=DB.batches.find(x=>x.id===inp.dataset.bpPrice);if(!b)continue;
+        const next=inp.value===""?null:num(inp.value);
+        const cur=b.selling_price===undefined?null:b.selling_price;
+        if(String(next??"")!==String(cur??"")){await update("batches",b.id,{selling_price:next});changed++}
+      }
+      await audit("price",changed+" batch selling prices updated");
+      el.remove();toast(changed?changed+" prices saved":"No price changed");render();
+    }catch(e){btn.disabled=false;btn.textContent="Save prices";toast("Could not save: "+e.message)}
+  };
+}
 function editBatch(id){
   const b=DB.batches.find(x=>x.id===id),m=medById(b.medicine_id);
   const el=modal(`<h2>Edit batch — ${esc(m.name)}</h2><p class="note">Correct a wrong expiry/quantity here. All data is editable.</p>
@@ -644,12 +694,14 @@ function editBatch(id){
     <div><label>Quantity received</label><input id="eb_qr" type="number" step="any" value="${b.qty_received}"></div>
     <div><label>Quantity remaining</label><input id="eb_ql" type="number" step="any" value="${b.qty_remaining}"></div>
     <div><label>Supplier</label><input id="eb_sup" value="${esc(b.supplier||"")}"></div>
-    <div><label>Purchase rate (₹)</label><input id="eb_rate" type="number" step="any" value="${b.purchase_rate||""}"></div></div>
+    <div><label>Purchase rate (₹)</label><input id="eb_rate" type="number" step="any" value="${b.purchase_rate||""}"></div>
+    <div><label>Selling price per ${esc(m.unit||"unit")} (₹)</label><input id="eb_price" type="number" step="any" min="0" value="${b.selling_price??""}" placeholder="e.g. 5"></div></div>
     <button class="btn" id="eb_save">Save changes</button><button class="btn sec" onclick="this.closest('.modal').remove()">Cancel</button>`);
   el.querySelector("#eb_save").onclick=async()=>{
     await update("batches",id,{batch_no:$("#eb_batch").value.trim(),expiry_date:$("#eb_expiry").value,receiving_date:$("#eb_recv").value,
       entry_date:$("#eb_entry").value,qty_received:num($("#eb_qr").value),qty_remaining:num($("#eb_ql").value),
-      supplier:$("#eb_sup").value.trim(),purchase_rate:num($("#eb_rate").value)||null});
+      supplier:$("#eb_sup").value.trim(),purchase_rate:num($("#eb_rate").value)||null,
+      selling_price:$("#eb_price").value===""?null:num($("#eb_price").value)});
     await audit("edit","Batch edited: "+m.name+" "+b.batch_no);el.remove();toast("Saved");render()};
 }
 function editMedicine(id){
@@ -698,7 +750,8 @@ function vReceive(prefill={},uncertain=[]){
       <div><label>Expiry date *</label><input id="r_expiry" type="date" value="${prefill.expiry_date||""}"${un("expiry_date")}></div>
       <div><label>Stock-in (receiving) date</label><input id="r_recv" type="date" value="${today()}" max="${today()}"></div>
       <div><label>Supplier</label><input id="r_sup" value="${esc(prefill.supplier||"")}"></div>
-      ${isOwner()?`<div><label>Purchase rate (₹)</label><input id="r_rate" type="number" step="any"></div>`:""}
+      ${isOwner()?`<div><label>Purchase rate (₹)</label><input id="r_rate" type="number" step="any"></div>
+      <div><label>Selling price per unit (₹)</label><input id="r_price" type="number" step="any" min="0" placeholder="e.g. 5"></div>`:""}
     </div>
     <button class="btn" id="r_save">Save entry</button></div>`;
   $("#r_form").onchange=e=>{$("#r_unit").value=FORM_UNIT[e.target.value]};
@@ -714,7 +767,9 @@ function vReceive(prefill={},uncertain=[]){
       await insert("medicines",m)}
     await insert("batches",{id:uid(),medicine_id:m.id,batch_no:batch,receiving_date:$("#r_recv").value||today(),expiry_date:expiry,
       qty_received:qty,qty_remaining:qty,supplier:$("#r_sup").value.trim(),
-      purchase_rate:isOwner()?num($("#r_rate")?.value)||null:null,entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});
+      purchase_rate:isOwner()?num($("#r_rate")?.value)||null:null,
+      selling_price:isOwner()&&$("#r_price")?.value!==""?num($("#r_price")?.value):null,
+      entry_date:today(),created_by:ROLE,created_at:new Date().toISOString()});
     await audit("receive",`${name} batch ${batch} qty ${qty}`);clearDraft("receive");toast("Entry saved");TAB="stock";NAV_STACK=["stock"];render()};
 }
 async function scanImage(file,kind){
@@ -744,17 +799,25 @@ async function insertMovement(mv){
     if(!DEMO)await api("mutate",{op:"insert",table:"movements",row:base});
   }
 }
-async function deductFEFO(mid,qty,type,date,note,opdId){
-  let left=qty;const moves=[];
+async function deductFEFOAlloc(mid,qty,type,date,note,opdId,noPrice=false){
+  let left=qty;const moves=[],allocations=[];let total=0,priceMissing=0;
   for(const b of batchesOf(mid)){
     if(left<=0)break;const avail=num(b.qty_remaining);if(avail<=0)continue;
     if(daysTo(b.expiry_date)<0)continue; // never deduct from an expired batch
     const take=Math.min(avail,left);left-=take;
     await update("batches",b.id,{qty_remaining:avail-take});
     moves.push({id:uid(),medicine_id:mid,batch_id:b.id,type,qty:take,date,note:note||"",created_by:ROLE,created_at:new Date().toISOString(),...(opdId?{opd_id:opdId}:{})});
+    if(noPrice){allocations.push({batch_id:b.id,batch_no:b.batch_no||"",qty:take});continue}
+    const price=b.selling_price===null||b.selling_price===undefined||b.selling_price===""?null:num(b.selling_price);
+    if(price===null)priceMissing++;
+    const amount=Math.round(take*(price||0)*100)/100;total=Math.round((total+amount)*100)/100;
+    allocations.push({batch_id:b.id,batch_no:b.batch_no||"",qty:take,price,amount});
   }
   for(const mv of moves)await insertMovement(mv);
-  return left; // remainder that stock could not cover
+  return{left,allocations,total,priceMissing};
+}
+async function deductFEFO(mid,qty,type,date,note,opdId){
+  return (await deductFEFOAlloc(mid,qty,type,date,note,opdId)).left;
 }
 /* Put quantity back into the batch it came from (or, if that batch was
    deleted, the earliest-expiry batch of the same medicine). */
@@ -1093,6 +1156,56 @@ function readOpdMedRows(rowsEl){
   }
   return{picked};
 }
+/* Investigation row: keyword search over the master list (price saved
+   in the list comes up automatically), price editable, blank price =
+   advice only. New names typed here are saved to the master list. */
+const DEFAULT_INVESTIGATIONS=["CBC","LFT","KFT","X-Ray","USG","ECG","Blood Sugar (Fasting)","Blood Sugar (PP)","HbA1c","Widal","Dengue NS1","Malaria (MP)","Urine Routine","Stool Routine","ESR","CRP","Lipid Profile","Thyroid (TSH)","Vitamin D","Vitamin B12","HB","Platelet Count","Pregnancy Test (UPT)","HIV","HBsAg","HCV","VDRL","Blood Group","CT Scan","MRI"];
+function investigationMaster(){
+  const rows=(DB.investigations||[]).map(i=>({name:i.name,price:i.price}));
+  const have=new Set(rows.map(r=>r.name.toLowerCase()));
+  for(const n of DEFAULT_INVESTIGATIONS)if(!have.has(n.toLowerCase()))rows.push({name:n,price:null});
+  return rows.sort((a,b)=>a.name.localeCompare(b.name));
+}
+function buildInvRow(rowsEl,preset={}){
+  const row=document.createElement("div");row.className="opdrow invrow";
+  row.innerHTML=`
+    <button class="rm" type="button" title="Remove investigation" aria-label="Remove investigation">${ic("close")}</button>
+    <label style="margin-top:0">Investigation</label>
+    <div class="medwrap"><input class="i_name" placeholder="Type investigation… e.g. CBC" autocomplete="off">
+    <div class="medlist hidden"></div></div>
+    <label>Price (₹) — blank = advice only</label>
+    <input class="i_price" type="number" step="any" min="0" placeholder="e.g. 300">`;
+  rowsEl.appendChild(row);
+  const q=row.querySelector(".i_name"),list=row.querySelector(".medlist"),price=row.querySelector(".i_price");
+  q.value=preset.name||"";price.value=preset.price??"";
+  const showMatches=()=>{
+    const kw=q.value.trim().toLowerCase();
+    if(!kw){list.classList.add("hidden");list.innerHTML="";return}
+    const hits=investigationMaster().filter(i=>i.name.toLowerCase().includes(kw)).slice(0,12);
+    list.innerHTML=hits.length?hits.map(i=>`<button type="button" data-inv="${esc(i.name)}" data-price="${i.price??""}"><b>${esc(i.name)}</b>${i.price!==null&&i.price!==undefined?` <span class="sub">₹${esc(i.price)}</span>`:""}</button>`).join("")
+      :'<div class="none">New investigation — type full name, it will be saved</div>';
+    list.classList.remove("hidden");
+    list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      q.value=b.dataset.inv;
+      if(b.dataset.price!=="")price.value=b.dataset.price;
+      list.classList.add("hidden");price.focus()});
+  };
+  q.oninput=showMatches;q.onfocus=showMatches;
+  q.onblur=()=>setTimeout(()=>list.classList.add("hidden"),180);
+  row.querySelector(".rm").onclick=()=>{row.remove();if(!rowsEl.children.length)buildInvRow(rowsEl)};
+  return row;
+}
+function readInvRows(rowsEl){
+  const picked=[];
+  for(const row of rowsEl.querySelectorAll(".invrow")){
+    const name=row.querySelector(".i_name").value.trim();
+    const priceText=row.querySelector(".i_price").value;
+    if(!name&&priceText==="")continue;
+    if(!name)return{error:"Type the investigation name or remove the row"};
+    picked.push({name,price:priceText===""?null:num(priceText)});
+  }
+  return{picked};
+}
 /* Which consumption movements belong to this patient entry?
    New entries carry opd_id. Older entries are matched by date + patient
    name + medicine, taking only as much quantity as the entry shows, so
@@ -1192,16 +1305,23 @@ function editOPDEntry(id){
     const saveBtn=el.querySelector("#e_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
     try{
       await reverseOPDStock(o);
-      const newItems=[],short=[];
+      const newItems=[],short=[];let medTotal=0;
+      const manualEntry=o.status==="manual";
       for(const p of picked){
-        const left=await deductFEFO(p.mid,p.qty,"opd",date,name,o.id);
-        const med=medById(p.mid);
-        newItems.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-left,
-          ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{})});
-        if(left>0)short.push(`${med.name} short by ${left}`);
+        const r=await deductFEFOAlloc(p.mid,p.qty,"opd",date,name,o.id,manualEntry);
+        const med=medById(p.mid);medTotal=Math.round((medTotal+r.total)*100)/100;
+        newItems.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-r.left,
+          ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{}),
+          ...(manualEntry?{}:{amount:r.total}),allocations:r.allocations});
+        if(r.left>0)short.push(`${med.name} short by ${r.left}`);
       }
+      const billed=o.bill_total!==null&&o.bill_total!==undefined;
+      const invTotal=(o.investigations||[]).reduce((s,i)=>s+num(i.price),0);
+      const newBill=billed?Math.round((num(o.fee)+medTotal+invTotal)*100)/100:o.bill_total;
       await update("opd",o.id,{patient_name:name,mobile:el.querySelector("#e_mobile").value.trim(),
-        date,amount:amt,items:newItems,
+        date,amount:billed?num(o.amount_paid):amt,
+        ...(manualEntry?{amount_paid:amt}:{}),items:newItems,
+        ...(billed?{bill_total:newBill,status:billStatus({...o,bill_total:newBill})}:{}),
         complaint:el.querySelector("#e_complaint").value.trim(),
         diagnosis:el.querySelector("#e_diagnosis").value.trim(),
         follow_up_date:el.querySelector("#e_fu").value||null});
@@ -1215,25 +1335,530 @@ function editOPDEntry(id){
     }
   };
 }
+
+/* ================= Billing helpers ================= */
+const opdFee=()=>{const f=num(setting("opd_fee"));return f>0?f:30};
+const billDue=o=>o.bill_total===null||o.bill_total===undefined?0:Math.max(0,Math.round((num(o.bill_total)-num(o.amount_paid))*100)/100);
+const feeDue=o=>Math.max(0,Math.round((num(o.fee)-num(o.amount_paid))*100)/100);
+function billStatus(o){
+  if(o.bill_total===null||o.bill_total===undefined)return"waiting";
+  if(billDue(o)<=0)return"paid";
+  return num(o.amount_paid)>0?"partial":"billed";
+}
+const statusOf=o=>o.status||billStatus(o);
+function paidTick(o){
+  const st=statusOf(o);
+  if(st==="manual")return`<span class="paidtick">${ic("check")} Manual ₹${esc(o.amount||0)}</span>`;
+  if(st==="paid")return`<span class="paidtick">${ic("check")} Paid</span>`;
+  if(st==="partial")return`<span class="duepill">Bakaya ₹${billDue(o)}</span>`;
+  if(st==="billed")return`<span class="duepill">To collect ₹${billDue(o)}</span>`;
+  return o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`;
+}
+function vitalsText(o){
+  const bits=[];
+  if(o.age)bits.push(o.age+" yrs");if(o.sex)bits.push(o.sex);
+  if(o.bp)bits.push("BP "+o.bp);if(o.pulse)bits.push("Pulse "+o.pulse);
+  if(o.temp)bits.push("Temp "+o.temp);if(o.spo2)bits.push("SpO2 "+o.spo2);
+  return bits.join(" · ");
+}
+/* Parcha format: name, address, mobile, vitals, weight — same order
+   as the physical slip the employee fills at the counter. */
+function parchaLines(o){
+  return`${o.address?`<div class="histline"><span class="k">Address:</span> ${esc(o.address)}</div>`:""}
+    ${o.mobile?`<div class="histline"><span class="k">Mobile:</span> ${esc(o.mobile)}</div>`:""}
+    ${vitalsText(o)?`<div class="histline"><span class="k">Vitals:</span> ${esc(vitalsText(o))}</div>`:""}
+    ${o.weight?`<div class="histline"><span class="k">Weight:</span> ${esc(o.weight)}</div>`:""}`;
+}
+
+/* Patient visit count by mobile number only. Without a usable
+   10-digit mobile no count is shown (names are never counted).
+   Employee gets count + last visit date from the server only. */
+const normMobile=v=>{const d=String(v||"").replace(/\D/g,"");const l=d.length>10?d.slice(-10):d;return l.length===10?l:""};
+const ordinal=n=>n+((n%100>=11&&n%100<=13)?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"));
+function localVisitInfo(mobile,excludeId=""){
+  const m=normMobile(mobile);
+  if(!m)return{visit_count:null,visit_no:null,last_visit_date:null,previous_visit_date:null};
+  const mine=DB.opd.filter(o=>normMobile(o.mobile)===m)
+    .sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.created_at||"").localeCompare(String(b.created_at||"")));
+  const prev=excludeId?mine.filter(o=>String(o.id)!==String(excludeId)):mine;
+  const rank=excludeId?mine.findIndex(o=>String(o.id)===String(excludeId)):-1;
+  return{visit_count:mine.length,visit_no:rank>=0?rank+1:null,
+    last_visit_date:mine.length?mine[mine.length-1].date:null,
+    previous_visit_date:prev.length?prev[prev.length-1].date:null};
+}
+async function fetchVisitInfo(mobile){
+  if(!normMobile(mobile))return{visit_count:null,last_visit_date:null};
+  if(DEMO)return localVisitInfo(mobile);
+  try{return await api("visit_info",{mobile:normMobile(mobile)})}
+  catch(e){return{visit_count:null,last_visit_date:null}}
+}
+function visitLineHTML(o){
+  const vi=(o.visit_count!==undefined&&o.visit_count!==null)
+    ?{visit_count:o.visit_count,visit_no:o.visit_no,previous_visit_date:o.previous_visit_date}
+    :localVisitInfo(o.mobile,o.id);
+  if(vi.visit_count===null||vi.visit_count===undefined)return"";
+  return`<div class="histline"><span class="k">Visits:</span> <b>${ordinal(vi.visit_no||vi.visit_count)} visit</b> · ${vi.visit_count} total${vi.previous_visit_date?" · Previous visit "+fmtD(vi.previous_visit_date):""}</div>`;
+}
+function visitInfoText(info){
+  if(!info||info.visit_count===null||info.visit_count===undefined)return"";
+  if(info.visit_count===0)return`<b>New patient — 1st visit</b>`;
+  return`<b>${ordinal(info.visit_count+1)} visit</b> · ${info.visit_count} previous visit${info.visit_count===1?"":"s"}${info.last_visit_date?" · Last visit "+fmtD(info.last_visit_date):""}`;
+}
+const invText=i=>i.name+(i.price!==null&&i.price!==undefined&&i.price!==""?` ₹${i.price}`:" (advice)");
+/* Collection counts cash received on that day. New bills pay through
+   payments rows (bakaya money lands in the receiving day, marked as
+   bakaya with the bill date). Old records without payments count
+   their amount on their own date, once. */
+function collectionFor(dateStr){
+  const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
+  let todayBill=0,bakaya=0;
+  for(const p of DB.payments){
+    if(p.payment_date!==dateStr)continue;
+    if(p.is_bakaya||(p.bill_date&&p.bill_date<dateStr))bakaya+=num(p.amount);
+    else todayBill+=num(p.amount);
+  }
+  for(const o of DB.opd){
+    if(o.date===dateStr&&!paidOpdIds.has(o.id)&&num(o.amount)>0)todayBill+=num(o.amount);
+  }
+  const r=n=>Math.round(n*100)/100;
+  return{total:r(todayBill+bakaya),todayBill:r(todayBill),bakaya:r(bakaya)};
+}
+function monthCollection(monthStr){
+  const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
+  let total=0;
+  for(const p of DB.payments)if(String(p.payment_date||"").startsWith(monthStr))total+=num(p.amount);
+  for(const o of DB.opd)if(String(o.date).startsWith(monthStr)&&!paidOpdIds.has(o.id))total+=num(o.amount);
+  return Math.round(total*100)/100;
+}
+async function refreshData(){if(!DEMO)await loadAll()}
+/* Intake / finalize / payment go to the server actions; demo mode
+   mirrors them locally so the flow can be tried without setup. */
+/* Entry mode (parcha / direct old way) and billing mode (app /
+   manual) are remembered per role, so the employee does not have
+   to choose every time while learning the new way. */
+const opdMode=()=>lsGet("clinic_opd_mode_"+ROLE)==="direct"?"direct":"parcha";
+const setOpdMode=m=>lsSet("clinic_opd_mode_"+ROLE,m);
+const billingMode=()=>lsGet("clinic_billing_mode_"+ROLE)==="manual"?"manual":"app";
+const setBillingMode=m=>lsSet("clinic_billing_mode_"+ROLE,m);
+function modeToggleHTML(){
+  const m=opdMode();
+  return`<div class="fuchips" id="o_modetoggle">
+    <button type="button" class="chip ${m==="parcha"?"on":""}" data-opdmode="parcha">New patient (parcha)</button>
+    <button type="button" class="chip ${m==="direct"?"on":""}" data-opdmode="direct">Direct entry (old way)</button></div>`;
+}
+function billingToggleHTML(id){
+  const m=billingMode();
+  return`<label>Billing</label><div class="fuchips" id="${id}">
+    <button type="button" class="chip ${m==="app"?"on":""}" data-billmode="app">App billing (fee + medicines + investigations)</button>
+    <button type="button" class="chip ${m==="manual"?"on":""}" data-billmode="manual">Manual (amount by hand, no bill)</button></div>`;
+}
+function bindBillingToggle(id){
+  const box=document.getElementById(id);if(!box)return;
+  box.querySelectorAll("[data-billmode]").forEach(c=>c.onclick=()=>{
+    setBillingMode(c.dataset.billmode);
+    box.querySelectorAll("[data-billmode]").forEach(x=>x.classList.toggle("on",x===c));
+  });
+}
+async function doIntake(row,feePaid,mode){
+  if(!DEMO)return api("intake",{row,fee_paid:feePaid,payment_mode:mode});
+  const fee=opdFee(),date=row.date||today();
+  const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
+  const rec={id:uid(),...row,date,serial_no:serial,fee,fee_paid:feePaid,bill_total:null,
+    amount_paid:feePaid?fee:0,amount:feePaid?fee:0,payment_mode:feePaid?mode:"",
+    status:"waiting",items:[],complaint:"",diagnosis:"",created_by:ROLE,created_at:new Date().toISOString()};
+  DB.opd.push(rec);
+  if(feePaid&&fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:fee,mode,received_by:ROLE,
+    payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
+  saveDemo();return{ok:true,opd:rec,...localVisitInfo(rec.mobile,rec.id)};
+}
+async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigations=[],opts={}){
+  if(!DEMO)return api("finalize_bill",{opd_id:opdId,items:picked.map(p=>({medicine_id:p.mid,qty:p.qty,dose:p.dose||"",days:p.days||0})),
+    investigations,complaint,diagnosis,follow_up_date:followUp||"",
+    billing_mode:opts.billingMode||"app",amount_received:opts.amountReceived||0,payment_mode:opts.paymentMode||"cash"});
+  const o=DB.opd.find(x=>x.id===opdId);let medTotal=0,priceMissing=0;const items=[];
+  const manual=opts.billingMode==="manual";
+  for(const p of picked){
+    const r=await deductFEFOAlloc(p.mid,p.qty,"opd",o.date,o.patient_name,o.id,manual);
+    const med=medById(p.mid);medTotal=Math.round((medTotal+r.total)*100)/100;priceMissing+=r.priceMissing;
+    items.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-r.left,
+      ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{}),...(r.left>0?{short:r.left}:{}),
+      ...(manual?{}:{amount:r.total}),allocations:r.allocations});
+  }
+  if(manual){
+    const received=Math.max(0,num(opts.amountReceived));
+    const hadPayments=DB.payments.some(p=>p.opd_id===o.id);
+    if(received>0&&hadPayments)DB.payments.push({id:uid(),opd_id:o.id,amount:received,mode:opts.paymentMode||"cash",
+      received_by:ROLE,payment_date:today(),bill_date:o.date,is_bakaya:false,created_at:new Date().toISOString()});
+    Object.assign(o,{complaint,diagnosis,follow_up_date:followUp||null,items,
+      investigations:investigations.map(i=>({name:i.name,price:null})),bill_total:null,status:"manual",
+      amount_paid:Math.round((num(o.amount_paid)+received)*100)/100});
+    o.amount=o.amount_paid;o.fee_paid=o.amount_paid>=num(o.fee);
+    if(received>0)o.payment_mode=opts.paymentMode||"cash";
+    saveDemo();return{ok:true,manual:true,opd:o,med_total:0,inv_total:0,price_missing:0};
+  }
+  const invTotal=Math.round(investigations.reduce((s,i)=>s+num(i.price),0)*100)/100;
+  for(const inv of investigations){
+    const ex=(DB.investigations||[]).find(i=>i.name.toLowerCase()===inv.name.toLowerCase());
+    if(ex){if(inv.price!==null)ex.price=inv.price}
+    else DB.investigations.push({id:uid(),name:inv.name,price:inv.price,created_at:new Date().toISOString()});
+  }
+  Object.assign(o,{complaint,diagnosis,follow_up_date:followUp||null,items,investigations,
+    bill_total:Math.round((num(o.fee)+medTotal+invTotal)*100)/100});
+  o.status=billStatus(o);saveDemo();
+  return{ok:true,opd:o,med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
+}
+async function doPayment(opdId,amount,mode){
+  if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode});
+  const o=DB.opd.find(x=>x.id===opdId);
+  const billed=o.bill_total!==null&&o.bill_total!==undefined;
+  const maxDue=billed?billDue(o):feeDue(o);
+  if(amount>maxDue)throw new Error("Amount is more than the balance ₹"+maxDue);
+  const payment={id:uid(),opd_id:opdId,amount,mode,received_by:ROLE,payment_date:today(),
+    bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
+  DB.payments.push(payment);
+  o.amount_paid=Math.round((num(o.amount_paid)+amount)*100)/100;o.amount=o.amount_paid;
+  o.payment_mode=mode;o.fee_paid=o.amount_paid>=num(o.fee);o.status=billed?billStatus(o):"waiting";
+  saveDemo();return{ok:true,payment,due:billed?billDue(o):feeDue(o),status:o.status};
+}
+/* Direct entry (old way): full entry in one go. Employee is always
+   manual; owner chooses app billing or manual. */
+async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,opts={}){
+  if(!DEMO)return api("direct_entry",{row,items:picked.map(p=>({medicine_id:p.mid,qty:p.qty,dose:p.dose||"",days:p.days||0})),
+    investigations,complaint,diagnosis,follow_up_date:followUp||"",
+    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,payment_mode:opts.paymentMode||"cash"});
+  const appBilling=isOwner()&&opts.billingMode==="app";
+  const date=row.date||today();
+  const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
+  const rec={id:uid(),...row,date,serial_no:serial,fee:appBilling?opdFee():0,fee_paid:false,
+    bill_total:null,amount_paid:0,amount:0,payment_mode:"",status:"waiting",items:[],
+    complaint,diagnosis,follow_up_date:followUp||null,created_by:ROLE,created_at:new Date().toISOString()};
+  DB.opd.push(rec);
+  let medTotal=0,priceMissing=0;const items=[];
+  for(const pk of picked){
+    const r=await deductFEFOAlloc(pk.mid,pk.qty,"opd",date,row.patient_name,rec.id,!appBilling);
+    const med=medById(pk.mid);medTotal=Math.round((medTotal+r.total)*100)/100;priceMissing+=r.priceMissing;
+    items.push({medicine_id:pk.mid,name:med.name+(med.strength?" "+med.strength:""),qty:pk.qty-r.left,
+      ...(pk.dose?{dose:pk.dose}:{}),...(pk.days>0?{days:pk.days}:{}),...(r.left>0?{short:r.left}:{}),
+      ...(appBilling?{amount:r.total}:{}),allocations:r.allocations});
+  }
+  rec.items=items;
+  const received=Math.max(0,num(opts.amountReceived));
+  if(appBilling){
+    const invTotal=Math.round(investigations.reduce((x,i)=>x+num(i.price),0)*100)/100;
+    for(const inv of investigations){
+      const ex=(DB.investigations||[]).find(i=>i.name.toLowerCase()===inv.name.toLowerCase());
+      if(ex){if(inv.price!==null)ex.price=inv.price}
+      else DB.investigations.push({id:uid(),name:inv.name,price:inv.price,created_at:new Date().toISOString()});
+    }
+    rec.investigations=investigations;
+    rec.bill_total=Math.round((rec.fee+medTotal+invTotal)*100)/100;
+    const take=Math.min(received,rec.bill_total);
+    rec.amount_paid=take;rec.amount=take;rec.fee_paid=take>=rec.fee;
+    if(take>0){rec.payment_mode=opts.paymentMode||"cash";
+      DB.payments.push({id:uid(),opd_id:rec.id,amount:take,mode:rec.payment_mode,received_by:ROLE,
+        payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});}
+    rec.status=billStatus(rec);saveDemo();
+    return{ok:true,manual:false,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
+  }
+  rec.investigations=isOwner()?investigations.map(i=>({name:i.name,price:null})):[];
+  rec.status="manual";rec.amount_paid=received;rec.amount=received;
+  if(received>0)rec.payment_mode=opts.paymentMode||"cash";
+  saveDemo();
+  return{ok:true,manual:true,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:0,inv_total:0,price_missing:0};
+}
+
+function paymentModal(o){
+  const billed=o.bill_total!==null&&o.bill_total!==undefined;
+  const due=billed?billDue(o):feeDue(o);
+  const el=modal(`<h2>Collect payment</h2>
+    <p class="note"><b>${esc(o.patient_name)}</b>${o.serial_no?` · Serial ${esc(o.serial_no)}`:""} · Bill of ${fmtD(o.date)}${o.date<today()?" (bakaya)":""}</p>
+    ${visitLineHTML(o)}
+    ${billed?`<div class="histline"><span class="k">Bill total:</span> ₹${esc(o.bill_total)} · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Balance:</span> <b>₹${due}</b></div>`
+      :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} · <span class="k">Balance:</span> <b>₹${due}</b></div>`}
+    <label>Amount received (₹)</label><input id="pay_amt" type="number" step="any" min="0" value="${due}">
+    <label>Payment mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
+    <p class="note">Less than the balance is fine — the rest stays in bakaya.</p>
+    <button class="btn" id="pay_save">${ic("check")} Save payment</button>
+    <button class="btn sec" id="pay_cancel">Cancel</button>`);
+  el.querySelector("#pay_cancel").onclick=()=>{el.remove();captureBaseline()};
+  el.querySelector("#pay_save").onclick=async()=>{
+    const amount=num(el.querySelector("#pay_amt").value),mode=el.querySelector("#pay_mode").value;
+    if(amount<=0)return toast("Enter the amount received");
+    if(amount>due)return toast("Amount is more than the balance ₹"+due);
+    const btn=el.querySelector("#pay_save");btn.disabled=true;btn.textContent="Saving…";
+    try{
+      const r=await doPayment(o.id,amount,mode);
+      await audit("payment",`${o.patient_name} ₹${amount} ${mode}`+(r.payment?.is_bakaya?` — bakaya of ${fmtD(o.date)} bill received`:"")+(r.due>0?` · bakaya ₹${r.due} left`:" · fully paid"));
+      await refreshData();el.remove();
+      toast(r.due>0?`₹${amount} received — bakaya ₹${r.due} left`:"✓ Payment complete — bill paid");
+      render();
+    }catch(e){btn.disabled=false;btn.textContent="Save payment";toast("Could not save: "+e.message)}
+  };
+}
+function intakeFieldsHTML(){
+  /* Parcha format: patient name, address, mobile, vitals, weight. */
+  return`<label>Patient name *</label><input id="o_name">
+    <label>Address</label><input id="o_address" placeholder="Village / area">
+    <label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10">
+    <div id="o_hist" class="note" style="margin-top:6px"></div>
+    <div class="grid2"><div><label>Age</label><input id="o_age" type="number" step="any" min="0"></div>
+    <div><label>Sex</label><select id="o_sex"><option value="">—</option><option>Male</option><option>Female</option><option>Other</option></select></div></div>
+    <label>Vitals</label>
+    <div class="grid2"><div><label>BP</label><input id="o_bp" placeholder="120/80"></div>
+    <div><label>Pulse</label><input id="o_pulse" placeholder="72"></div>
+    <div><label>Temperature</label><input id="o_temp" placeholder="98.6 F"></div>
+    <div><label>SpO2</label><input id="o_spo2" placeholder="98%"></div></div>
+    <label>Weight</label><input id="o_weight" placeholder="60 kg">
+    <label>Date</label><input id="o_date" type="date" value="${today()}" max="${today()}">
+    <label class="checkline"><input type="checkbox" id="o_fee_paid"> Fee ₹${opdFee()} received (paid)</label>
+    <label>Fee payment mode</label><select id="o_fee_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>`;
+}
+function readIntake(){
+  return{patient_name:$("#o_name").value.trim(),mobile:$("#o_mobile").value.trim(),
+    address:$("#o_address").value.trim(),age:$("#o_age").value===""?null:num($("#o_age").value),
+    sex:$("#o_sex").value,bp:$("#o_bp").value.trim(),pulse:$("#o_pulse").value.trim(),
+    temp:$("#o_temp").value.trim(),spo2:$("#o_spo2").value.trim(),weight:$("#o_weight").value.trim(),
+    date:$("#o_date").value||today()};
+}
+function directFieldsHTML(){
+  /* Old way: name, mobile, complaint, diagnosis, medicines, amount,
+     photo — the whole entry in one go, no parcha/queue. */
+  return`<label>Patient name *</label><input id="d_name">
+    <label>Mobile number</label><input id="d_mobile" type="tel" inputmode="numeric" maxlength="10">
+    <div id="d_hist" class="note" style="margin-top:6px"></div>
+    <label>Date</label><input id="d_date" type="date" value="${today()}" max="${today()}">
+    <label>Complaint</label><textarea id="d_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
+    <label>Diagnosis</label><textarea id="d_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
+    <label>Medicines given</label><div id="d_rows"></div>
+    <button class="btn sec" id="d_add" type="button">+ Add medicine</button>
+    ${isOwner()?`<label>Investigations advised</label><div id="d_invrows"></div>
+    <button class="btn sec" id="d_invadd" type="button">+ Add investigation</button>
+    ${billingToggleHTML("d_billmode")}`:""}
+    <div class="grid2"><div><label>Amount received (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="By hand"></div>
+    <div><label>Payment mode</label><select id="d_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>
+    <label>Follow-up date (when to call the patient back)</label><input id="d_fu" type="date">
+    <label>Prescription photo (optional)</label>
+    <div class="photopick"><button type="button" class="btn sec" id="d_photo_camera">${ic("cam")} Take photo</button>
+    <button type="button" class="btn sec" id="d_photo_gallery">Choose from gallery</button></div>
+    <input class="hidden" id="d_photo_camera_file" type="file" accept="image/*" capture="environment">
+    <input class="hidden" id="d_photo_gallery_file" type="file" accept="image/*">
+    <div id="d_photo_prev"></div>
+    <p class="note">${isOwner()
+      ?"App billing makes fee + medicines + investigations bill with bakaya. Manual records the amount by hand, no bill, no bakaya. Stock deducts either way."
+      :"Old way: fill everything and save. Amount is recorded by hand, stock deducts. No bill is made."}</p>
+    <button class="btn" id="d_save">Save direct entry</button>`;
+}
+function counterCard(o){
+  const st=statusOf(o),billed=o.bill_total!==null&&o.bill_total!==undefined;
+  const due=billed?billDue(o):feeDue(o);
+  return`<div class="histcard"><div class="top">
+    <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span>
+    <span class="note">· ${fmtD(o.date)}${o.mobile?" · "+esc(o.mobile):""}</span></div>
+    <div>${paidTick(o)}</div></div>
+    ${visitLineHTML(o)}
+    ${billed?`<div class="histline"><span class="k">Bill total:</span> <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${due>0?` · <span class="k">To collect:</span> <b>₹${due}</b>`:""}</div>`
+      :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"} · Waiting for doctor</div>`}
+    ${due>0?`<div class="rowbtns"><button class="btn small" data-collect="${esc(o.id)}">${ic("check")} Collect ₹${due}</button></div>`:""}
+  </div>`;
+}
+function bindCollectButtons(){
+  $$("[data-collect]").forEach(b=>b.onclick=()=>{
+    const o=DB.opd.find(x=>x.id===b.dataset.collect);if(o)paymentModal(o)});
+}
+function queueCard(o){
+  return`<div class="histcard"><div class="top">
+    <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span>
+    <span class="note">· ${fmtD(o.date)}</span></div>
+    <div>${paidTick(o)}</div></div>
+    ${parchaLines(o)}
+    ${visitLineHTML(o)}
+    <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"paid":"unpaid"} · <span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
+    <div class="rowbtns"><button class="btn small" data-queue-open="${esc(o.id)}">${ic("opd")} See patient — add complaint, medicines, make bill</button></div>
+  </div>`;
+}
+function finalizeModal(o){
+  const el=modal(`<h2>${o.serial_no?`Serial ${esc(o.serial_no)} · `:""}${esc(o.patient_name)}</h2>
+    <p class="note">${fmtD(o.date)}</p>
+    ${parchaLines(o)}
+    ${visitLineHTML(o)}
+    <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"}</div>
+    <label>Complaint</label><textarea id="q_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
+    <label>Diagnosis</label><textarea id="q_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
+    <label>Medicines given</label><div id="q_rows"></div>
+    <button class="btn sec" id="q_add" type="button">+ Add medicine</button>
+    <label>Investigations advised</label><div id="q_invrows"></div>
+    <button class="btn sec" id="q_invadd" type="button">+ Add investigation</button>
+    <label>Follow-up date</label><input id="q_fu" type="date">
+    <label>Prescription photo (optional)</label>
+    <div class="photopick"><button type="button" class="btn sec" id="q_photo_camera">${ic("cam")} Take photo</button>
+    <button type="button" class="btn sec" id="q_photo_gallery">Choose from gallery</button></div>
+    <input class="hidden" id="q_photo_camera_file" type="file" accept="image/*" capture="environment">
+    <input class="hidden" id="q_photo_gallery_file" type="file" accept="image/*">
+    <div id="q_photo_prev"></div>
+    ${billingToggleHTML("q_billmode")}
+    <div id="q_manual_amt" style="display:none">
+    <div class="grid2"><div><label>Amount received now (₹)</label><input id="q_amt" type="number" step="any" min="0" placeholder="By hand — no bill, no bakaya"></div>
+    <div><label>Payment mode</label><select id="q_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div></div>
+    <p class="note" id="q_billnote">Bill = fee ₹${esc(o.fee)} + medicine price + investigation price. The employee will see only the total to collect.</p>
+    <button class="btn" id="q_save">OK — make bill</button>
+    <button class="btn sec" id="q_cancel">Cancel</button>`);
+  const rowsEl=el.querySelector("#q_rows");
+  buildOpdMedRow(rowsEl);
+  el.querySelector("#q_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
+  const invRowsEl=el.querySelector("#q_invrows");
+  buildInvRow(invRowsEl);
+  el.querySelector("#q_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
+  el.querySelectorAll(".bigtext").forEach(t=>{t.addEventListener("input",()=>autoGrow(t));autoGrow(t)});
+  const syncBillMode=()=>{const manual=billingMode()==="manual";
+    el.querySelector("#q_manual_amt").style.display=manual?"":"none";
+    el.querySelector("#q_billnote").textContent=manual
+      ?"Manual: no bill and no bakaya will be made. Stock will still deduct. Amount received is recorded by hand."
+      :"Bill = fee ₹"+o.fee+" + medicine price + investigation price. The employee will see only the total to collect.";
+    el.querySelector("#q_save").textContent=manual?"OK — save manual entry":"OK — make bill";};
+  bindBillingToggle("q_billmode");
+  el.querySelectorAll("[data-billmode]").forEach(c=>c.addEventListener("click",syncBillMode));
+  syncBillMode();
+  let selectedPhoto=null;
+  const choose=async file=>{if(!file)return;
+    try{selectedPhoto=await compressPrescriptionPhoto(file);
+      el.querySelector("#q_photo_prev").innerHTML='<p class="note"><b>Prescription photo ready</b></p>';
+    }catch(e){toast("Photo was not selected — please try again")}};
+  el.querySelector("#q_photo_camera").onclick=()=>el.querySelector("#q_photo_camera_file").click();
+  el.querySelector("#q_photo_gallery").onclick=()=>el.querySelector("#q_photo_gallery_file").click();
+  el.querySelector("#q_photo_camera_file").onchange=e=>choose(e.target.files[0]);
+  el.querySelector("#q_photo_gallery_file").onchange=e=>choose(e.target.files[0]);
+  el.querySelector("#q_cancel").onclick=()=>{el.remove();captureBaseline()};
+  el.querySelector("#q_save").onclick=async()=>{
+    const {picked,error}=readOpdMedRows(rowsEl);
+    if(error)return toast(error);
+    const {picked:invPicked,error:invError}=readInvRows(invRowsEl);
+    if(invError)return toast(invError);
+    const btn=el.querySelector("#q_save");btn.disabled=true;btn.textContent="Making bill…";
+    try{
+      const manual=billingMode()==="manual";
+      const r=await doFinalize(o.id,picked,el.querySelector("#q_complaint").value.trim(),
+        el.querySelector("#q_diagnosis").value.trim(),el.querySelector("#q_fu").value||"",invPicked,
+        {billingMode:manual?"manual":"app",amountReceived:num(el.querySelector("#q_amt").value),
+         paymentMode:el.querySelector("#q_pay_mode").value});
+      let photoNote="";
+      if(selectedPhoto){
+        try{await uploadPrescriptionPhoto(selectedPhoto.blob,o.id,o.date)}
+        catch(e){photoNote=" — photo could not be uploaded"}
+      }
+      await audit(manual?"opd-manual":"bill",manual
+        ?`${o.patient_name} manual entry ₹${r.opd.amount}`
+        :`${o.patient_name} bill ₹${r.opd.bill_total} (fee ₹${o.fee} + medicines ₹${r.med_total} + investigations ₹${r.inv_total||0})`);
+      await refreshData();el.remove();
+      toast(manual?`Manual entry saved — ₹${r.opd.amount} recorded`
+        :`Bill ready: ₹${r.opd.bill_total} to collect`+(r.price_missing?` — ${r.price_missing} batch price not set, counted ₹0`:"")+photoNote);
+      render();
+    }catch(e){btn.disabled=false;btn.textContent=billingMode()==="manual"?"OK — save manual entry":"OK — make bill";toast("Could not save: "+e.message)}
+  };
+}
+function bindDirectEntry(){
+  const rowsEl=$("#d_rows");if(!rowsEl)return;
+  buildOpdMedRow(rowsEl);
+  $$("#o_direct_section .bigtext").forEach(el=>{el.addEventListener("input",()=>autoGrow(el));autoGrow(el)});
+  $("#d_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
+  let invRowsEl=null;
+  if(isOwner()){
+    invRowsEl=$("#d_invrows");buildInvRow(invRowsEl);
+    $("#d_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
+    bindBillingToggle("d_billmode");
+  }
+  let dVisitTimer=null;
+  $("#d_mobile").oninput=e=>{
+    const v=e.target.value.trim();const box=$("#d_hist");if(!box)return;
+    if(!normMobile(v)){box.innerHTML="";return}
+    const prev=DB.opd.filter(o=>normMobile(o.mobile)===normMobile(v));
+    const dueTotal=prev.reduce((x,o)=>x+billDue(o),0);
+    const local=localVisitInfo(v);
+    const paint=info=>{
+      if(normMobile($("#d_mobile").value)!==normMobile(v))return;
+      box.innerHTML=(isOwner()&&prev.length?`Returning patient: <b>${esc(prev[prev.length-1].patient_name)}</b><br>`:"")
+        +visitInfoText(info)
+        +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b>`:"");
+    };
+    paint(isOwner()||DEMO?local:{visit_count:null});
+    clearTimeout(dVisitTimer);
+    dVisitTimer=setTimeout(async()=>paint(await fetchVisitInfo(v)),350);
+    if(prev.length&&!$("#d_name").value)$("#d_name").value=prev[prev.length-1].patient_name;
+  };
+  let selectedPhoto=null;
+  const choose=async file=>{if(!file)return;
+    try{selectedPhoto=await compressPrescriptionPhoto(file);
+      $("#d_photo_prev").innerHTML='<p class="note"><b>Prescription photo ready</b></p>';
+    }catch(e){toast("Photo was not selected — please try again")}};
+  $("#d_photo_camera").onclick=()=>$("#d_photo_camera_file").click();
+  $("#d_photo_gallery").onclick=()=>$("#d_photo_gallery_file").click();
+  $("#d_photo_camera_file").onchange=e=>choose(e.target.files[0]);
+  $("#d_photo_gallery_file").onchange=e=>choose(e.target.files[0]);
+  $("#d_save").onclick=async()=>{
+    const name=$("#d_name").value.trim();
+    if(!name)return toast("Patient name is required");
+    const {picked,error}=readOpdMedRows(rowsEl);
+    if(error)return toast(error);
+    let invPicked=[];
+    if(isOwner()){const r=readInvRows(invRowsEl);if(r.error)return toast(r.error);invPicked=r.picked}
+    const btn=$("#d_save");btn.disabled=true;btn.textContent="Saving…";
+    try{
+      const row={patient_name:name,mobile:$("#d_mobile").value.trim(),date:$("#d_date").value||today()};
+      const manual=!isOwner()||billingMode()==="manual";
+      const r=await doDirect(row,picked,$("#d_complaint").value.trim(),$("#d_diagnosis").value.trim(),
+        $("#d_fu").value||"",invPicked,
+        {billingMode:manual?"manual":"app",amountReceived:num($("#d_amt").value),paymentMode:$("#d_pay_mode").value});
+      let photoNote="";
+      if(selectedPhoto){
+        try{await uploadPrescriptionPhoto(selectedPhoto.blob,r.opd.id,row.date)}
+        catch(e){photoNote=" — photo could not be uploaded"}
+      }
+      await audit(manual?"opd-manual":"bill",manual
+        ?`${name} direct manual entry ₹${num($("#d_amt").value)}`
+        :`${name} direct bill ₹${r.opd.bill_total}`);
+      await refreshData();clearDraft("opd");
+      toast((manual?`Direct entry saved — serial ${r.opd.serial_no}, ₹${num($("#d_amt").value)} recorded`
+        :`Patient saved — serial ${r.opd.serial_no}, bill ₹${r.opd.bill_total}`+(r.price_missing?` (${r.price_missing} batch price not set, counted ₹0)`:"")+photoNote)
+        +(r.visit_count?` · ${ordinal(r.visit_no||r.visit_count)} visit`:""));
+      render();
+    }catch(e){btn.disabled=false;btn.textContent="Save direct entry";toast("Could not save: "+e.message)}
+  };
+}
+
 function vOPD(){
   const t=today(),month=t.slice(0,7);
-  const sum=f=>DB.opd.filter(f).reduce((s,o)=>s+num(o.amount),0);
+  const waiting=DB.opd.filter(o=>statusOf(o)==="waiting"&&o.date===t)
+    .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
+  const bakaya=DB.opd.filter(o=>billDue(o)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const counterList=DB.opd.filter(o=>(o.date===t&&statusOf(o)!=="manual")||billDue(o)>0)
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
+  const coll=isOwner()?collectionFor(t):null;
   $("#view").innerHTML=`
   ${isOwner()?fuCard():""}
   ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date===t)}</div><div class="l">Today's collection (${DB.opd.filter(o=>o.date===t).length} patients)</div></div>
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${sum(o=>o.date.startsWith(month))}</div><div class="l">This month's collection</div></div></div>`:""}
-  <div class="card"><h2>${ic("opd")} New patient entry</h2>
-    <div class="grid2"><div><label>Patient name *</label><input id="o_name"></div>
-    <div><label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10"></div></div>
-    ${isOwner()?'<div id="o_hist" class="note" style="margin-top:6px"></div>':""}
-    <label>Complaint</label><textarea id="o_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.total}</div><div class="l">Today's collection · ${DB.opd.filter(o=>o.date===t).length} patients<br>Today's bills ₹${coll.todayBill} · Bakaya received ₹${coll.bakaya}</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthCollection(month)}</div><div class="l">This month's collection</div></div></div>
+  <div class="card"><h2>${ic("opd")} New patients waiting (${waiting.length})</h2><button class="btn sec small" data-refresh="1">Refresh list</button>
+    ${waiting.length?waiting.map(queueCard).join(""):'<p class="note">No patient is waiting. Employee entries appear here with serial number.</p>'}</div>
+  <div class="card"><h2>${ic("bill")} Bakaya / udhar (${bakaya.length})</h2>
+    ${bakaya.length?bakaya.map(o=>`<div class="histcard"><div class="top">
+      <div><span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${o.mobile?esc(o.mobile)+" · ":""}Bill of ${fmtD(o.date)}</span></div>
+      <div>${paidTick(o)}</div></div>
+      <div class="histline"><span class="k">Bill:</span> ₹${esc(o.bill_total)} · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>
+      <div class="rowbtns"><button class="btn small" data-collect="${esc(o.id)}">${ic("check")} Receive bakaya</button></div></div>`).join("")
+      :'<p class="note">No bakaya pending.</p>'}</div>`:""}
+  <div class="card"><h2>${ic("opd")} Patient entry</h2>
+    ${modeToggleHTML()}
+    <div id="o_parcha_section" style="display:${opdMode()==="parcha"?"":"none"}">
+    ${intakeFieldsHTML()}
+    ${isOwner()?`<label>Complaint</label><textarea id="o_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
     <label>Diagnosis</label><textarea id="o_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
-    <label>Medicines given</label>
-    <div id="o_rows"></div>
+    <label>Medicines given</label><div id="o_rows"></div>
     <button class="btn sec" id="o_add" type="button">+ Add medicine</button>
-    <div class="grid2"><div><label>Amount received (₹) *</label><input id="o_amt" type="number" step="any"></div>
-    <div><label>Date</label><input id="o_date" type="date" value="${t}" max="${t}"></div></div>
+    <label>Investigations advised</label><div id="o_invrows"></div>
+    <button class="btn sec" id="o_invadd" type="button">+ Add investigation</button>
+    ${billingToggleHTML("o_billmode")}
+    <div class="grid2"><div><label>Amount received now (₹)</label><input id="o_amt" type="number" step="any" placeholder="Blank = only fee if ticked"></div>
+    <div><label>Payment mode</label><select id="o_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>
     <label>Follow-up date (when to call the patient back)</label>
     <div class="fuchips" id="o_fuchips">
       ${[[3,"3 days"],[5,"5 days"],[7,"7 days"],[15,"15 days"],[30,"1 month"]].map(([n,l])=>`<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
@@ -1241,162 +1866,200 @@ function vOPD(){
     </div>
     <input id="o_fu" type="date">
     <label>Prescription photo (optional)</label>
-    <div class="photopick">
-      <button type="button" class="btn sec" id="o_photo_camera">${ic("cam")} Take photo</button>
-      <button type="button" class="btn sec" id="o_photo_gallery">Choose from gallery</button>
-    </div>
+    <div class="photopick"><button type="button" class="btn sec" id="o_photo_camera">${ic("cam")} Take photo</button>
+    <button type="button" class="btn sec" id="o_photo_gallery">Choose from gallery</button></div>
     <input class="hidden" id="o_photo_camera_file" type="file" accept="image/*" capture="environment">
     <input class="hidden" id="o_photo_gallery_file" type="file" accept="image/*">
-    <div id="o_photo_prev"></div>
-    <button class="btn" id="o_save">Save patient entry</button>
-    <p class="note">Matching medicines appear as you type the medicine name — tap to select. Entering dose (BD/TDS) and days fills the quantity automatically; you can also change it manually. With a follow-up date, the patient appears in the owner's reminder when due. The prescription photo is resized (about 1200px wide JPEG) before saving. Medicine is deducted from stock automatically (FEFO). ${isOwner()?"":"After saving, the form clears for the next patient; old patient records are not shown here — only the owner can see them."}</p></div>
+    <div id="o_photo_prev"></div>`
+    :`<p class="note">Fill the patient details and vitals, tick the fee if received, and save. The patient will appear in the owner's list with a serial number. After the doctor makes the bill, the amount to collect will show below.</p>`}
+    <button class="btn" id="o_save">${isOwner()?"Save patient + make bill":"OK — send to owner"}</button></div>
+    <div id="o_direct_section" style="display:${opdMode()==="direct"?"":"none"}">
+    ${directFieldsHTML()}</div></div>
+  ${!isOwner()?`<div class="card"><h2>${ic("bill")} Bills to collect / bakaya</h2><button class="btn sec small" data-refresh="1">Refresh bills</button>
+    ${counterList.length?counterList.map(counterCard).join(""):'<p class="note">No bill yet. Bills appear here after the doctor sees the patient.</p>'}</div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Search by name, mobile number or complaint"></div>
     <div id="o_list"></div></div>`:""}`;
-  const rowsEl=$("#o_rows");
-  const addRow=()=>buildOpdMedRow(rowsEl);
-  addRow();
+  /* returning patient / old bakaya on mobile */
+  let oVisitTimer=null;
+  $("#o_mobile").oninput=e=>{
+    const v=e.target.value.trim();const box=$("#o_hist");if(!box)return;
+    if(!normMobile(v)){box.innerHTML="";return}
+    const prev=DB.opd.filter(o=>normMobile(o.mobile)===normMobile(v));
+    const dueRows=prev.filter(o=>billDue(o)>0);
+    const dueTotal=dueRows.reduce((s,o)=>s+billDue(o),0);
+    const paint=info=>{
+      if(normMobile($("#o_mobile").value)!==normMobile(v))return;
+      if(isOwner()){
+        const last=prev[prev.length-1];
+        box.innerHTML=(prev.length?`Returning patient: <b>${esc(last.patient_name)}</b><br>`:"")
+          +visitInfoText(info)
+          +(prev.length&&last.complaint?` · Last complaint: ${esc(last.complaint)}`:"")
+          +(prev.length&&last.diagnosis?` · Diagnosis: ${esc(last.diagnosis)}`:"")
+          +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")})`:"");
+      }else{
+        box.innerHTML=visitInfoText(info)
+          +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")}) — collect from Bills list below.`:"");
+      }
+    };
+    paint(isOwner()||DEMO?localVisitInfo(v):{visit_count:null});
+    clearTimeout(oVisitTimer);
+    oVisitTimer=setTimeout(async()=>paint(await fetchVisitInfo(v)),350);
+    if(isOwner()&&prev.length){
+      const last=prev[prev.length-1];
+      if(!$("#o_name").value)$("#o_name").value=last.patient_name;
+      if(!$("#o_address").value&&last.address)$("#o_address").value=last.address;
+    }
+  };
+  $$("[data-queue-open]").forEach(b=>b.onclick=()=>{
+    const o=DB.opd.find(x=>x.id===b.dataset.queueOpen);if(o)finalizeModal(o)});
+  bindCollectButtons();
+  $$("[data-refresh]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
+    try{await refreshData();render()}catch(e){toast("Could not refresh: "+e.message);render()}});
+  $$("[data-opdmode]").forEach(c=>c.onclick=()=>{
+    setOpdMode(c.dataset.opdmode);
+    $$("[data-opdmode]").forEach(x=>x.classList.toggle("on",x===c));
+    $("#o_parcha_section").style.display=c.dataset.opdmode==="parcha"?"":"none";
+    $("#o_direct_section").style.display=c.dataset.opdmode==="direct"?"":"none";
+  });
+  bindDirectEntry();
+  if(!isOwner()){
+    $("#o_save").onclick=async()=>{
+      const row=readIntake();
+      if(!row.patient_name)return toast("Patient name is required");
+      const btn=$("#o_save");btn.disabled=true;btn.textContent="Saving…";
+      try{
+        const r=await doIntake(row,$("#o_fee_paid").checked,$("#o_fee_mode").value);
+        await audit("opd-intake",`${row.patient_name} serial ${r.opd.serial_no} fee ₹${r.opd.fee} ${r.opd.fee_paid?"paid":"unpaid"}`);
+        await refreshData();clearDraft("opd");
+        toast(`Patient sent — serial number ${r.opd.serial_no}`+(r.visit_count?` · ${ordinal(r.visit_no||r.visit_count)} visit`:""));
+        render();
+      }catch(e){btn.disabled=false;btn.textContent="OK — send to owner";toast("Could not save: "+e.message)}
+    };
+    return;
+  }
+  /* owner direct entry */
+  const rowsEl=$("#o_rows");buildOpdMedRow(rowsEl);
   const opdDraft=readDraft("opd");
   if(opdDraft&&Array.isArray(opdDraft.rows)&&opdDraft.rows.length){
     const existing=[...rowsEl.children];
-    while(existing.length<opdDraft.rows.length)existing.push(addRow());
-    opdDraft.rows.forEach((d,i)=>{
-      const r=existing[i];if(!r)return;
-      r.dataset.mid=d.mid||"";
-      r.querySelector(".o_medq").value=d.q||"";
-      r.querySelector(".o_dose").value=d.dose||"";
-      r.querySelector(".o_days").value=d.days||"";
-      r.querySelector(".o_qty").value=d.qty||"";
-    });
+    while(existing.length<opdDraft.rows.length)existing.push(buildOpdMedRow(rowsEl));
+    opdDraft.rows.forEach((d,i)=>{const r=existing[i];if(!r)return;
+      r.dataset.mid=d.mid||"";r.querySelector(".o_medq").value=d.q||"";
+      r.querySelector(".o_dose").value=d.dose||"";r.querySelector(".o_days").value=d.days||"";
+      r.querySelector(".o_qty").value=d.qty||""});
   }
   $$(".bigtext").forEach(el=>{el.addEventListener("input",()=>autoGrow(el));autoGrow(el)});
-  $("#o_add").onclick=()=>{const r=addRow();r.querySelector(".o_medq").focus()};
+  $("#o_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
+  const invRowsEl=$("#o_invrows");buildInvRow(invRowsEl);
+  $("#o_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
+  bindBillingToggle("o_billmode");
   const fuInput=$("#o_fu"),fuChips=$$("#o_fuchips .chip");
   const markFu=()=>{const base=$("#o_date").value||t;
     fuChips.forEach(c=>c.classList.toggle("on",num(c.dataset.fu)>0&&fuInput.value===addDaysISO(base,num(c.dataset.fu))))};
   fuChips.forEach(c=>c.onclick=()=>{const n=num(c.dataset.fu);
     fuInput.value=n>0?addDaysISO($("#o_date").value||t,n):"";markFu()});
-  fuInput.onchange=markFu;
-  $("#o_date").onchange=markFu;
+  fuInput.onchange=markFu;$("#o_date").onchange=markFu;setTimeout(markFu,0);
   let selectedPhoto=null,selectedPhotoUrl="";
+  const clearPhoto=()=>{selectedPhoto=null;
+    if(selectedPhotoUrl&&selectedPhotoUrl.startsWith("blob:"))URL.revokeObjectURL(selectedPhotoUrl);
+    selectedPhotoUrl="";$("#o_photo_camera_file").value="";$("#o_photo_gallery_file").value="";
+    $("#o_photo_prev").innerHTML="";
+    const d=readDraft("opd");if(d&&d.photo){delete d.photo;writeDraft("opd",d)}};
   const showPhotoPreview=(made,url)=>{
     $("#o_photo_prev").innerHTML=`<div class="photoprev"><img src="${url}" alt="Prescription photo preview"><div><b>Prescription photo ready</b><div class="note">${made.width}×${made.height}px · ${Math.max(1,Math.round(made.blob.size/1024))} KB JPEG</div><button type="button" class="btn danger small" id="o_photo_remove" style="margin-top:7px">Remove photo</button></div></div>`;
-    $("#o_photo_remove").onclick=clearPhoto;
-  };
-  const clearPhoto=()=>{
-    selectedPhoto=null;
-    if(selectedPhotoUrl&&selectedPhotoUrl.startsWith("blob:"))URL.revokeObjectURL(selectedPhotoUrl);
-    selectedPhotoUrl="";
-    $("#o_photo_camera_file").value="";$("#o_photo_gallery_file").value="";
-    $("#o_photo_prev").innerHTML="";
-    const d=readDraft("opd");
-    if(d&&d.photo){delete d.photo;writeDraft("opd",d)}
-  };
-  const choosePhoto=async file=>{
-    if(!file)return;
+    $("#o_photo_remove").onclick=clearPhoto};
+  const choosePhoto=async file=>{if(!file)return;
     $("#o_photo_prev").innerHTML='<p class="note">Preparing photo…</p>';
-    try{
-      const made=await compressPrescriptionPhoto(file);
+    try{const made=await compressPrescriptionPhoto(file);
       if(selectedPhotoUrl&&selectedPhotoUrl.startsWith("blob:"))URL.revokeObjectURL(selectedPhotoUrl);
       selectedPhoto=made;selectedPhotoUrl=URL.createObjectURL(made.blob);
       showPhotoPreview(made,selectedPhotoUrl);
-      /* Keep the compressed photo in the 24-hour draft so a reload or
-         screenshot does not lose it; cleared on save, remove and logout. */
-      try{
-        const dataUrl=await blobToDataUrl(made.blob);
-        const d=readDraft("opd")||{fields:{}};
-        d.photo={dataUrl,width:made.width,height:made.height};
-        writeDraft("opd",d);collectDraft();
-      }catch(e){}
-    }catch(e){
-      clearPhoto();toast("Photo was not selected — please try again");
-    }
-  };
+      try{const dataUrl=await blobToDataUrl(made.blob);
+        const d=readDraft("opd")||{fields:{}};d.photo={dataUrl,width:made.width,height:made.height};
+        writeDraft("opd",d);collectDraft()}catch(e){}
+    }catch(e){clearPhoto();toast("Photo was not selected — please try again")}};
   $("#o_photo_camera").onclick=()=>$("#o_photo_camera_file").click();
   $("#o_photo_gallery").onclick=()=>$("#o_photo_gallery_file").click();
   $("#o_photo_camera_file").onchange=e=>choosePhoto(e.target.files[0]);
   $("#o_photo_gallery_file").onchange=e=>choosePhoto(e.target.files[0]);
   if(opdDraft&&opdDraft.photo&&opdDraft.photo.dataUrl){
-    try{
-      const blob=dataUrlToBlob(opdDraft.photo.dataUrl);
+    try{const blob=dataUrlToBlob(opdDraft.photo.dataUrl);
       selectedPhoto={blob,width:opdDraft.photo.width||1200,height:opdDraft.photo.height||0};
-      selectedPhotoUrl=opdDraft.photo.dataUrl;
-      showPhotoPreview(selectedPhoto,selectedPhotoUrl);
-    }catch(e){}
+      selectedPhotoUrl=opdDraft.photo.dataUrl;showPhotoPreview(selectedPhoto,selectedPhotoUrl)}catch(e){}
   }
-  setTimeout(()=>{markFu()},0);
   const showList=q=>{
     const rows=DB.opd.filter(o=>!q||(o.patient_name+" "+(o.mobile||"")+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(q.toLowerCase())).slice(-30).reverse();
-    $("#o_list").innerHTML=rows.length?rows.map(o=>`<div class="histcard">
-      <div class="top"><div><span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${fmtD(o.date)}</span></div>
-      <div class="amt">₹${esc(o.amount)}</div></div>
-      <div class="histline"><span class="k">Mobile:</span> ${esc(o.mobile||"—")}</div>
+    $("#o_list").innerHTML=rows.length?rows.map(o=>{
+      const pays=DB.payments.filter(p=>p.opd_id===o.id);
+      return`<div class="histcard">
+      <div class="top"><div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${fmtD(o.date)}</span></div>
+      <div>${o.bill_total!==null&&o.bill_total!==undefined?paidTick(o):`<span class="amt">₹${esc(o.amount||0)}</span>`}</div></div>
+      ${parchaLines(o)}
+      ${visitLineHTML(o)}
       <div class="histline"><span class="k">Complaint:</span> ${esc(o.complaint||"—")}</div>
       <div class="histline"><span class="k">Diagnosis:</span> ${esc(o.diagnosis||"—")}</div>
-      <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))).join("; ")||"—"}</div>
+      <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))+(i.amount!==undefined?` ₹${esc(i.amount)}`:"")).join("; ")||"—"}</div>
+      ${(o.investigations||[]).length?`<div class="histline"><span class="k">Investigations:</span> ${o.investigations.map(i=>esc(invText(i))).join("; ")}</div>`:""}
+      ${o.status==="manual"?`<div class="histline"><span class="k">Manual entry:</span> ₹${esc(o.amount||0)} received by hand — no bill, no bakaya</div>`:""}
+      ${o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline"><span class="k">Bill:</span> fee ₹${esc(o.fee)} + medicines ₹${Math.round(((o.items||[]).reduce((s,i)=>s+num(i.amount),0))*100)/100} + investigations ₹${Math.round(((o.investigations||[]).reduce((s,i)=>s+num(i.price),0))*100)/100} = <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${billDue(o)>0?` · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b>`:""}</div>`:""}
+      ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(p=>`₹${esc(p.amount)} ${esc(p.mode||"cash")} on ${fmtD(p.payment_date)}${p.is_bakaya?` (bakaya of ${fmtD(p.bill_date)} bill)`:""} by ${p.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
       ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
       <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
       ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
-      <div class="rowbtns"><button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
+      <div class="rowbtns">${billDue(o)>0?`<button class="btn small" data-collect="${esc(o.id)}">${ic("check")} Collect ₹${billDue(o)}</button>`:""}
+      <button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
       <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button></div>
-    </div>`).join("")
-      :'<p class="note">No records found.</p>';
+    </div>`}).join(""):'<p class="note">No records found.</p>';
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
-    if(isOwner())setTimeout(hydratePrescriptionThumbs,0);
+    bindCollectButtons();
+    setTimeout(hydratePrescriptionThumbs,0);
   };
-  if(isOwner()){
   showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
-  $("#o_mobile").oninput=e=>{const v=e.target.value.trim();
-    const prev=DB.opd.filter(o=>o.mobile===v&&v.length>=10);
-    const last=prev[prev.length-1];
-    $("#o_hist").innerHTML=prev.length?`Returning patient: <b>${esc(last.patient_name)}</b> · ${prev.length} previous visit${prev.length===1?"":"s"} · Last visit ${fmtD(last.date)}${last.complaint?" · Complaint: "+esc(last.complaint):""}${last.diagnosis?" · Diagnosis: "+esc(last.diagnosis):""}${last.follow_up_date?" · Follow-up: "+fmtD(last.follow_up_date):""}`:"";
-    if(prev.length&&!$("#o_name").value)$("#o_name").value=last.patient_name};
-  }
-  if(isOwner())setTimeout(hydratePrescriptionThumbs,0);
+  setTimeout(hydratePrescriptionThumbs,0);
   $("#o_save").onclick=async()=>{
-    const name=$("#o_name").value.trim(),amt=num($("#o_amt").value),date=$("#o_date").value||t;
-    if(!name)return toast("Patient name is required");
+    const row=readIntake();
+    if(!row.patient_name)return toast("Patient name is required");
     const {picked,error:rowError}=readOpdMedRows(rowsEl);
     if(rowError)return toast(rowError);
-    const opdId=uid();
-    const items=[],short=[];
-    for(const p of picked){
-      const left=await deductFEFO(p.mid,p.qty,"opd",date,name,opdId);
-      const med=medById(p.mid);
-      items.push({medicine_id:p.mid,name:med.name+(med.strength?" "+med.strength:""),qty:p.qty-left,
-        ...(p.dose?{dose:p.dose}:{}),...(p.days>0?{days:p.days}:{})});
-      if(left>0)short.push(`${med.name} short by ${left}`);
-    }
-    const complaint=$("#o_complaint").value.trim(),diagnosis=$("#o_diagnosis").value.trim(),
-          followUp=$("#o_fu").value||"";
-    const saveBtn=$("#o_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
-    const row={id:opdId,patient_name:name,mobile:$("#o_mobile").value.trim(),date,
-      amount:amt,items,
-      ...(complaint?{complaint}:{}),...(diagnosis?{diagnosis}:{}),...(followUp?{follow_up_date:followUp}:{}),
-      created_by:ROLE,created_at:new Date().toISOString()};
-    let insertResult;
-    try{insertResult=await insertOPD(row)}
-    catch(e){saveBtn.disabled=false;saveBtn.textContent="Save patient entry";throw e}
-    let photoSaved=!selectedPhoto,photoSetupPending=false;
-    if(selectedPhoto){
-      try{
-        const path=await uploadPrescriptionPhoto(selectedPhoto.blob,row.id,date);
-        await savePrescriptionPhotoPath(row,path);
-        photoSaved=true;
-      }catch(e){
-        photoSaved=false;
-        photoSetupPending=/secure photo setup|prescription_photo|prescriptions|bucket|storage|PGRST204|schema cache|404|503/i.test(e.message||"");
-        /* The entry is already saved; a photo failure must not block it. */
+    const {picked:invPicked,error:invError}=readInvRows(invRowsEl);
+    if(invError)return toast(invError);
+    const btn=$("#o_save");btn.disabled=true;btn.textContent="Saving…";
+    try{
+      const feePaid=$("#o_fee_paid").checked,feeMode=$("#o_fee_mode").value;
+      const amtText=$("#o_amt").value,amt=amtText===""?null:num(amtText);
+      /* Amount received now covers the whole bill; fee tick alone
+         means only the fee was taken at intake. */
+      const manual=billingMode()==="manual";
+      const intake=await doIntake(row,amt===null&&feePaid,feeMode);
+      const o=intake.opd;
+      const r=await doFinalize(o.id,picked,$("#o_complaint").value.trim(),
+        $("#o_diagnosis").value.trim(),$("#o_fu").value||"",invPicked,
+        {billingMode:manual?"manual":"app",amountReceived:amt||0,paymentMode:$("#o_pay_mode").value});
+      let payNote="";
+      if(!manual&&amt!==null&&amt>0){
+        const due=billDue(r.opd);
+        const take=Math.min(amt,due);
+        if(take>0)await doPayment(o.id,take,$("#o_pay_mode").value);
+        if(amt>due)payNote=` — amount was more than bill ₹${r.opd.bill_total}, took ₹${take}`;
       }
-    }
-    await audit("opd",`${name} ₹${amt}`+(diagnosis?" · "+diagnosis:"")+(items.length?" · "+items.map(opdItemText).join("; "):"")+(followUp?" · follow-up "+followUp:"")+(photoSaved&&selectedPhoto?" · prescription photo":""));
-    const setupPending=!insertResult.fullSaved||photoSetupPending;
-    toast(short.length?`Stock was short — could not deduct: ${short.join(", ")}`
-      :selectedPhoto&&!photoSaved?(setupPending?"Patient entry saved — the prescription photo will save after the secure setup":"Patient entry saved — the prescription photo could not be uploaded")
-      :setupPending?"Patient entry saved — complaint/follow-up will save after the database setup"
-      :"Patient entry saved");clearDraft("opd");render()};
+      let photoNote="";
+      if(selectedPhoto){
+        try{const path=await uploadPrescriptionPhoto(selectedPhoto.blob,o.id,row.date);
+          await savePrescriptionPhotoPath(o,path)}
+        catch(e){photoNote=" — photo could not be uploaded"}
+      }
+      await audit(manual?"opd-manual":"opd",manual
+        ?`${row.patient_name} serial ${o.serial_no} manual entry ₹${r.opd.amount}`
+        :`${row.patient_name} serial ${o.serial_no} bill ₹${r.opd.bill_total}`+($("#o_diagnosis").value.trim()?" · "+$("#o_diagnosis").value.trim():""));
+      await refreshData();clearDraft("opd");
+      toast(manual?`Patient saved — serial ${o.serial_no}, manual ₹${r.opd.amount} recorded`
+        :`Patient saved — serial ${o.serial_no}, bill ₹${r.opd.bill_total}`+(r.price_missing?` (${r.price_missing} batch price not set, counted ₹0)`:"")+payNote+photoNote);
+      render();
+    }catch(e){btn.disabled=false;btn.textContent="Save patient + make bill";toast("Could not save: "+e.message)}
+  };
 }
 
 /* ================= Bills (upload + match) ================= */
@@ -1577,12 +2240,242 @@ function editUsageEntry(id){
     }catch(e){btn.disabled=false;btn.textContent="Save changes";toast("Could not save: "+e.message)}
   };
 }
+/* ================= Employee attendance + payment =================
+   Owner: employee list (monthly fix salary or daily wage), month
+   calendar (present/absent/half), salary/advance/deduction entries,
+   month summary (dena hai / diya hai / baki). Employee: only pick
+   their name and mark today's attendance — salary, advance and other
+   employees' data never reach the employee phone (server strips it). */
+let STAFF_MONTH=today().slice(0,7), STAFF_EMP="";
+const staffMonthDays=m=>{const[y,mo]=m.split("-").map(Number);return new Date(y,mo,0).getDate()};
+const staffAtt=(empId,month)=>DB.attendance.filter(a=>a.employee_id===empId&&String(a.date).startsWith(month));
+function staffSummary(emp,month){
+  const att=staffAtt(emp.id,month);
+  const present=att.filter(a=>a.status==="present").length;
+  const absent=att.filter(a=>a.status==="absent").length;
+  const half=att.filter(a=>a.status==="half").length;
+  const pays=DB.employee_payments.filter(p=>p.employee_id===emp.id&&String(p.payment_date).startsWith(month));
+  const salaryPaid=pays.filter(p=>p.kind==="salary").reduce((s,p)=>s+num(p.amount),0);
+  const advance=pays.filter(p=>p.kind==="advance").reduce((s,p)=>s+num(p.amount),0);
+  const manualDeduction=pays.filter(p=>p.kind==="deduction").reduce((s,p)=>s+num(p.amount),0);
+  let earned=0,attDeduction=0;
+  if(emp.pay_type==="daily"){
+    earned=Math.round((present+half*0.5)*num(emp.amount));
+  }else{
+    earned=num(emp.amount);
+    if(emp.deduct_absent!==false){
+      const perDay=earned/staffMonthDays(month);
+      attDeduction=Math.round((absent+half*0.5)*perDay);
+    }
+  }
+  const payable=Math.max(0,earned-attDeduction-manualDeduction);
+  const paid=salaryPaid+advance;
+  return{present,absent,half,earned,attDeduction,manualDeduction,payable,salaryPaid,advance,paid,baki:payable-paid,pays};
+}
+function employeeAttendanceCard(){
+  const names=DB.employees||[];
+  const saved=(()=>{try{return localStorage.getItem("clinic_my_employee")||""}catch(e){return""}})();
+  return`<div class="card"><h2>${ic("cal")} My attendance</h2>
+    <p class="note">Choose your name and mark today's attendance (${fmtD(today())}).</p>
+    ${names.length?`<label>Your name</label>
+    <select id="att_emp"><option value="">— choose name —</option>
+    ${names.map(e=>`<option value="${esc(e.id)}" ${e.id===saved?"selected":""}>${esc(e.name)}</option>`).join("")}</select>
+    <p class="note" id="att_status"></p>
+    <button class="btn" id="att_mark">${ic("check")} Mark attendance</button>`
+    :'<p class="note">No employee added yet. Ask the owner to add your name.</p>'}
+    </div>`;
+}
+function bindEmployeeAttendance(){
+  const sel=$("#att_emp");if(!sel)return;
+  const showStatus=async()=>{
+    const st=$("#att_status"),btn=$("#att_mark");
+    if(!sel.value){st.textContent="";btn.disabled=false;return}
+    try{localStorage.setItem("clinic_my_employee",sel.value)}catch(e){}
+    try{
+      let status=null,markedAt=null;
+      if(DEMO){
+        const a=DB.attendance.find(x=>x.employee_id===sel.value&&x.date===today());
+        status=a?a.status:null;markedAt=a?a.marked_at:null;
+      }else{
+        const r=await api("attendance_status",{employee_id:sel.value});
+        status=r.status;markedAt=r.marked_at;
+      }
+      if(status){
+        st.innerHTML=`<span class="pill green">${ic("check")} Attendance marked today${markedAt?" · "+new Date(markedAt).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}):""}</span>`;
+        btn.disabled=true;
+      }else{st.textContent="Today's attendance is not marked yet.";btn.disabled=false}
+    }catch(e){st.textContent="Could not check attendance: "+e.message}
+  };
+  sel.onchange=showStatus;showStatus();
+  $("#att_mark").onclick=async()=>{
+    if(!sel.value)return toast("Choose your name first");
+    const btn=$("#att_mark");btn.disabled=true;
+    try{
+      if(DEMO){
+        if(!DB.attendance.find(x=>x.employee_id===sel.value&&x.date===today())){
+          DB.attendance.push({id:uid(),employee_id:sel.value,date:today(),status:"present",
+            marked_by:"employee",marked_at:new Date().toISOString(),created_at:new Date().toISOString()});
+          saveDemo();
+        }
+        toast("Attendance marked");
+      }else{
+        const r=await api("mark_attendance",{employee_id:sel.value});
+        toast(r.already?"Attendance already marked today":"Attendance marked");
+      }
+      showStatus();
+    }catch(e){btn.disabled=false;toast("Could not mark attendance: "+e.message)}
+  };
+}
+function staffSectionHTML(){
+  const emps=DB.employees||[];
+  if(!STAFF_EMP||!emps.find(e=>e.id===STAFF_EMP))STAFF_EMP=emps[0]?.id||"";
+  const emp=emps.find(e=>e.id===STAFF_EMP);
+  const month=STAFF_MONTH,days=staffMonthDays(month);
+  const attMap={};if(emp)staffAtt(emp.id,month).forEach(a=>attMap[a.date]=a);
+  const cal=emp?Array.from({length:days},(_,i)=>{
+    const d=month+"-"+String(i+1).padStart(2,"0"),a=attMap[d];
+    const cls=a?(a.status==="present"?"present":a.status==="absent"?"absent":"half"):"";
+    const mark=a?(a.status==="present"?"P":a.status==="absent"?"A":"½"):"·";
+    return`<button type="button" class="attday ${cls}" data-att-day="${d}" title="${d}">${i+1}<small>${mark}</small></button>`;
+  }).join(""):"";
+  const sums=emps.map(e=>({e,s:staffSummary(e,month)}));
+  return`<div class="card"><h2>${ic("opd")} Employees — attendance &amp; payment</h2>
+    <p class="note">Monthly fix salary or daily wage — both work. Salary and payment are visible to you only; the employee sees only their own attendance button.</p>
+    <div class="grid2"><div><label>Month</label><input id="staff_month" type="month" value="${esc(month)}"></div>
+    <div><label>Employee</label><select id="staff_emp">${emps.length?emps.map(e=>`<option value="${esc(e.id)}" ${e.id===STAFF_EMP?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">— none yet —</option>'}</select></div></div>
+    ${emps.length?`<table><tr><th>Employee</th><th>Haziri P/A/½</th><th>Dena hai</th><th>Diya hai</th><th>Baki</th></tr>
+    ${sums.map(({e,s})=>`<tr><td><b>${esc(e.name)}</b><br><span class="note">${e.pay_type==="daily"?"Daily ₹"+esc(e.amount):"Monthly ₹"+esc(e.amount)}</span></td>
+      <td>${s.present}/${s.absent}/${s.half}</td><td>₹${s.payable.toLocaleString("en-IN")}</td>
+      <td>₹${s.paid.toLocaleString("en-IN")}</td><td><b>₹${s.baki.toLocaleString("en-IN")}</b></td></tr>`).join("")}</table>`
+    :'<p class="note">No employee added yet. Add the first employee below.</p>'}
+    ${emp?(()=>{const s=staffSummary(emp,month);return`<div class="histcard">
+      <div class="top"><div><span class="pname">${esc(emp.name)}</span> <span class="note">· ${emp.pay_type==="daily"?"Daily wage ₹"+esc(emp.amount):"Monthly salary ₹"+esc(emp.amount)}${emp.mobile?" · "+esc(emp.mobile):""}</span></div>
+      <div class="amt">Baki ₹${s.baki.toLocaleString("en-IN")}</div></div>
+      <div class="histline"><span class="k">Haziri:</span> ${s.present} present · ${s.absent} absent · ${s.half} half-day</div>
+      <div class="histline"><span class="k">Hisaab:</span> ${emp.pay_type==="daily"
+        ?`(${s.present} + ${s.half}×½) din × ₹${esc(emp.amount)} = ₹${s.earned.toLocaleString("en-IN")}`
+        :`Salary ₹${s.earned.toLocaleString("en-IN")}${s.attDeduction?" − absent katauti ₹"+s.attDeduction.toLocaleString("en-IN"):""}`}
+        ${s.manualDeduction?" − katauti ₹"+s.manualDeduction.toLocaleString("en-IN"):""}
+        = dena hai ₹${s.payable.toLocaleString("en-IN")} · diya hai ₹${s.paid.toLocaleString("en-IN")}
+        (salary ₹${s.salaryPaid.toLocaleString("en-IN")} + advance ₹${s.advance.toLocaleString("en-IN")})</div>
+      <p class="note" style="margin-top:8px">Tap a day to change: present → absent → half-day → clear.</p>
+      <div class="attcal">${cal}</div>
+      <div class="rowbtns"><button class="btn sec small" id="staff_edit_emp">${ic("edit")} Edit employee</button>
+      <button class="btn sec small" id="staff_add_pay">${ic("plus")} Salary / advance / katauti</button></div>
+      ${s.pays.length?`<div class="histline" style="margin-top:10px"><span class="k">This month's entries:</span></div>
+      ${s.pays.slice().reverse().map(p=>`<div class="histline">${fmtD(p.payment_date)} · ${p.kind==="salary"?"Salary":p.kind==="advance"?"Advance":"Katauti"} ₹${esc(p.amount)} ${esc(p.mode||"cash")}${p.note?" · "+esc(p.note):""}
+        <button class="btn danger small" data-staff-pay-del="${esc(p.id)}" style="width:auto;padding:2px 10px;margin-left:6px">Delete</button></div>`).join("")}`:""}
+    </div>`})():""}
+    <button class="btn sec" id="staff_add_emp">${ic("plus")} Add employee</button>
+    </div>`;
+}
+function staffEmployeeModal(emp){
+  const el=modal(`<h2>${emp?"Edit employee":"Add employee"}</h2>
+    <label>Name</label><input id="se_name" value="${esc(emp?.name||"")}">
+    <label>Mobile number</label><input id="se_mobile" inputmode="tel" value="${esc(emp?.mobile||"")}">
+    <div class="grid2"><div><label>Payment type</label><select id="se_type">
+      <option value="monthly" ${emp?.pay_type!=="daily"?"selected":""}>Monthly fix salary</option>
+      <option value="daily" ${emp?.pay_type==="daily"?"selected":""}>Daily wage</option></select></div>
+    <div><label id="se_amt_label">${emp?.pay_type==="daily"?"Roz ki rakam (₹)":"Monthly salary (₹)"}</label>
+    <input id="se_amount" type="number" step="any" min="0" value="${esc(emp?.amount??"")}"></div></div>
+    <label class="checkline"><input type="checkbox" id="se_deduct" ${emp?.deduct_absent===false?"":"checked"}>
+      Monthly salary me absent par katauti lage (half-day par aadhi)</label>
+    <button class="btn" id="se_save">Save employee</button>
+    ${emp?'<button class="btn danger" id="se_delete">Delete employee</button>':""}
+    <button class="btn sec" id="se_cancel">Cancel</button>`);
+  el.querySelector("#se_type").onchange=e=>{
+    el.querySelector("#se_amt_label").textContent=e.target.value==="daily"?"Roz ki rakam (₹)":"Monthly salary (₹)"};
+  el.querySelector("#se_cancel").onclick=()=>el.remove();
+  el.querySelector("#se_save").onclick=async()=>{
+    const name=el.querySelector("#se_name").value.trim();
+    if(!name)return toast("Enter the employee name");
+    const row={name,mobile:el.querySelector("#se_mobile").value.trim(),
+      pay_type:el.querySelector("#se_type").value,
+      amount:num(el.querySelector("#se_amount").value),
+      deduct_absent:el.querySelector("#se_deduct").checked,active:true};
+    try{
+      if(emp)await update("employees",emp.id,row);
+      else{const r={id:uid(),...row,created_at:new Date().toISOString()};
+        await insert("employees",r);STAFF_EMP=r.id}
+      el.remove();toast("Employee saved");render();
+    }catch(e){toast("Could not save: "+e.message)}
+  };
+  const del=el.querySelector("#se_delete");
+  if(del)del.onclick=async()=>{
+    const ok=await confirmAction("Delete this employee?",
+      `${esc(emp.name)} — attendance aur payment ka hisaab bhi hat jayega.`,"Delete employee");
+    if(!ok)return;
+    try{
+      DB.attendance=DB.attendance.filter(a=>a.employee_id!==emp.id);
+      DB.employee_payments=DB.employee_payments.filter(p=>p.employee_id!==emp.id);
+      await remove("employees",emp.id);
+      el.remove();toast("Employee deleted");render();
+    }catch(e){toast("Could not delete: "+e.message)}
+  };
+}
+function staffPaymentModal(emp){
+  const el=modal(`<h2>Payment — ${esc(emp.name)}</h2>
+    <div class="grid2"><div><label>Type</label><select id="sp_kind">
+      <option value="salary">Salary payment</option>
+      <option value="advance">Advance</option>
+      <option value="deduction">Katauti (deduction)</option></select></div>
+    <div><label>Amount (₹)</label><input id="sp_amount" type="number" step="any" min="0"></div>
+    <div><label>Date</label><input id="sp_date" type="date" value="${today()}"></div>
+    <div><label>Mode</label><select id="sp_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>
+    <label>Note (optional)</label><input id="sp_note">
+    <button class="btn" id="sp_save">Save entry</button>
+    <button class="btn sec" id="sp_cancel">Cancel</button>`);
+  el.querySelector("#sp_cancel").onclick=()=>el.remove();
+  el.querySelector("#sp_save").onclick=async()=>{
+    const amount=num(el.querySelector("#sp_amount").value);
+    if(amount<=0)return toast("Enter an amount above 0");
+    const date=el.querySelector("#sp_date").value||today();
+    try{
+      await insert("employee_payments",{id:uid(),employee_id:emp.id,
+        kind:el.querySelector("#sp_kind").value,amount,mode:el.querySelector("#sp_mode").value,
+        note:el.querySelector("#sp_note").value.trim(),payment_date:date,
+        created_at:new Date().toISOString()});
+      STAFF_MONTH=date.slice(0,7);
+      el.remove();toast("Payment entry saved");render();
+    }catch(e){toast("Could not save: "+e.message)}
+  };
+}
+function bindStaffSection(){
+  const m=$("#staff_month");if(!m)return;
+  m.onchange=()=>{if(m.value)STAFF_MONTH=m.value;render()};
+  const sel=$("#staff_emp");if(sel)sel.onchange=()=>{STAFF_EMP=sel.value;render()};
+  const add=$("#staff_add_emp");if(add)add.onclick=()=>staffEmployeeModal(null);
+  const emp=(DB.employees||[]).find(e=>e.id===STAFF_EMP);
+  const ed=$("#staff_edit_emp");if(ed&&emp)ed.onclick=()=>staffEmployeeModal(emp);
+  const ap=$("#staff_add_pay");if(ap&&emp)ap.onclick=()=>staffPaymentModal(emp);
+  $$("[data-staff-pay-del]").forEach(b=>b.onclick=async()=>{
+    const ok=await confirmAction("Delete this payment entry?","Ye entry hisaab se hat jayegi.","Delete entry");
+    if(!ok)return;
+    try{await remove("employee_payments",b.dataset.staffPayDel);toast("Entry deleted");render()}
+    catch(e){toast("Could not delete: "+e.message)}
+  });
+  $$("[data-att-day]").forEach(b=>b.onclick=async()=>{
+    if(!emp)return;
+    const date=b.dataset.attDay;
+    const cur=DB.attendance.find(a=>a.employee_id===emp.id&&a.date===date);
+    const next=!cur?"present":cur.status==="present"?"absent":cur.status==="absent"?"half":null;
+    try{
+      if(!cur&&next)await insert("attendance",{id:uid(),employee_id:emp.id,date,status:next,
+        marked_by:"owner",marked_at:new Date().toISOString(),created_at:new Date().toISOString()});
+      else if(cur&&next)await update("attendance",cur.id,{status:next,marked_by:"owner",marked_at:new Date().toISOString()});
+      else if(cur)await remove("attendance",cur.id);
+      render();
+    }catch(e){toast("Could not save attendance: "+e.message)}
+  });
+}
+
 function vRecords(){
   const stockVal=isOwner()?DB.batches.reduce((s,b)=>s+num(b.qty_remaining)*num(b.purchase_rate),0):0;
   $("#view").innerHTML=`
   ${isStandalone()?"":`<div class="card"><h2>${ic("down")} Install app</h2>
     <p class="note">Add Clinic Inventory to your phone's home screen so it opens full-screen like an app.</p>
     ${installButtonHTML()}</div>`}
+  ${isOwner()?staffSectionHTML():employeeAttendanceCard()}
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Stock value</h2>
     <div style="font-size:26px;font-weight:800;color:var(--teal2)">₹${Math.round(stockVal).toLocaleString("en-IN")}</div>
     <p class="note">Total stock value at purchase rate. Visible to the owner only.</p></div>`:""}
@@ -1598,10 +2491,12 @@ function vRecords(){
     <div class="grid2"><div><label>Low-stock alert (days)</label><input id="s_low" type="number" value="${setting("low_days")||7}"></div>
     <div><label>Supplier lead time (days)</label><input id="s_lead" type="number" value="${setting("lead_days")||3}"></div>
     <div><label>Target stock (days)</label><input id="s_target" type="number" value="${setting("target_days")||30}"></div>
-    <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div></div>
+    <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div>
+    <div><label>OPD fee (₹)</label><input id="s_fee" type="number" step="any" min="0" value="${opdFee()}"></div></div>
+    <p class="note">OPD fee shows on the counter entry; tick paid/unpaid there. Bill = fee + medicine price.</p>
     <button class="btn" id="s_save">Save settings</button></div>
   <div class="card"><h2>${ic("opd")} Employee PIN</h2>
-    <p class="note">The employee can use Stock, Receive, Usage, Returns and add new OPD patient entries only — they cannot see old patient records, collection, follow-up reminders, rates, bills, export or delete. ${(DEMO?setting("employee_hash"):setting("employee_set"))?"PIN is set.":"PIN is not set."}</p>
+    <p class="note">The employee can use Stock, Receive, Usage, Returns, add OPD entries both ways (parcha counter entry with vitals/fee, or direct old-way entry with manual amount) collect bill/bakaya payment and mark their own attendance — they see only name, serial and amount to collect, never prices, diagnosis, history, collection, follow-up reminders, rates, supplier bills, export or delete. ${(DEMO?setting("employee_hash"):setting("employee_set"))?"PIN is set.":"PIN is not set."}</p>
     <label>New 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
     <button class="btn sec" id="s_pinbtn">Set PIN</button></div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Consumption history</h2>
@@ -1624,17 +2519,17 @@ function vRecords(){
       <div class="rowbtns"><button class="btn sec small" data-audit-edit="${esc(a.id)}">${ic("edit")} Edit note</button>
       <button class="btn danger small" data-audit-delete="${esc(a.id)}">${ic("trash")} Delete note</button></div>
     </div>`).join(""):'<p class="note">No history yet.</p>'}
-    </div>`:`<div class="card"><h2>${ic("rec")} Records</h2><p class="note">Old records and export are for the owner only.</p></div>`}
+    </div>`:`<div class="card"><h2>${ic("rec")} Records</h2><p class="note">Old records, export and salary/payment hisaab are for the owner only.</p></div>`}
   <button class="btn danger" id="logout">Logout</button>`;
   if(isOwner()){
   $("#x_stock").onclick=()=>downloadCSV("stock.csv",[["name","generic","strength","form","unit","received","consumed","remaining","days_left"],
     ...DB.medicines.map(m=>[m.name,m.generic,m.strength,m.form,m.unit,receivedOf(m.id),receivedOf(m.id)-stockOf(m.id),stockOf(m.id),daysLeft(m.id)??""])]);
   $("#x_batch").onclick=()=>downloadCSV("batch-expiry.csv",[["name","generic","strength","form","unit","company","mrp","batch_no","receiving_date","entry_date","expiry_date","qty_received","qty_remaining","supplier","rate"],
-    ...DB.batches.map(b=>{const m=medById(b.medicine_id)||{};return[m.name,m.generic,m.strength,m.form,m.unit,m.company,m.mrp,b.batch_no,b.receiving_date,(b.entry_date||"").slice(0,10),b.expiry_date,b.qty_received,b.qty_remaining,b.supplier,b.purchase_rate]})]);
+    ...DB.batches.map(b=>{const m=medById(b.medicine_id)||{};return[m.name,m.generic,m.strength,m.form,m.unit,m.company,m.mrp,b.batch_no,b.receiving_date,(b.entry_date||"").slice(0,10),b.expiry_date,b.qty_received,b.qty_remaining,b.supplier,b.purchase_rate,b.selling_price]})]);
   $("#x_use").onclick=()=>downloadCSV("consumption.csv",[["date","medicine","qty","type"],
     ...DB.movements.map(m=>[m.date,medById(m.medicine_id)?.name,m.qty,m.type])]);
-  $("#x_opd").onclick=()=>downloadCSV("opd.csv",[["date","patient","mobile","complaint","diagnosis","medicine","amount","follow_up_date","prescription_photo","entry_by"],
-    ...DB.opd.map(o=>[o.date,o.patient_name,o.mobile,o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),o.amount,o.follow_up_date||"",o.prescription_photo||"",o.created_by||""])]);
+  $("#x_opd").onclick=()=>downloadCSV("opd.csv",[["date","serial","patient","mobile","address","age","sex","bp","pulse","temp","spo2","weight","complaint","diagnosis","medicine","investigations","fee","bill_total","amount_paid","bakaya","status","follow_up_date","prescription_photo","entry_by"],
+    ...DB.opd.map(o=>[o.date,o.serial_no||"",o.patient_name,o.mobile,o.address||"",o.age||"",o.sex||"",o.bp||"",o.pulse||"",o.temp||"",o.spo2||"",o.weight||"",o.complaint||"",o.diagnosis||"",(o.items||[]).map(opdItemText).join("; "),(o.investigations||[]).map(invText).join("; "),o.fee||"",o.bill_total??"",o.amount_paid||"",billDue(o),statusOf(o),o.follow_up_date||"",o.prescription_photo||"",o.created_by||""])]);
   }
   if(isOwner()){
     $$("[data-audit-edit]").forEach(b=>b.onclick=()=>editAuditEntry(b.dataset.auditEdit));
@@ -1644,10 +2539,12 @@ function vRecords(){
     $$("[data-goto-opd]").forEach(b=>b.onclick=()=>goTab("opd"));
   }
   bindInstallButton();
-  $("#logout").onclick=()=>{clearSessionAndDrafts();TAB="stock";NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];renderLogin()};
+  if(isOwner())bindStaffSection();else bindEmployeeAttendance();
+  $("#logout").onclick=()=>{clearSessionAndDrafts();TAB="stock";NAV_STACK=["stock"];NAV_READY=false;FORM_BASELINE="";ROLE=null;signedPhotoCache.clear();DB.opd=[];DB.bills=[];DB.audit=[];DB.payments=[];DB.employees=[];DB.attendance=[];DB.employee_payments=[];renderLogin()};
   if(!isOwner())return;
   $("#s_save").onclick=async()=>{await setSetting("low_days",$("#s_low").value);await setSetting("lead_days",$("#s_lead").value);
-    await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);toast("Settings saved");render()};
+    await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);
+    await setSetting("opd_fee",$("#s_fee").value);toast("Settings saved");render()};
   $("#s_pinbtn").onclick=async()=>{const v=$("#s_pin").value.trim();
     if(!/^\d{6}$/.test(v))return toast("PIN must be 6 digits");
     await setSetting("employee_hash",await sha256(v));await audit("pin","Employee PIN set");toast("Employee PIN has been set")};
