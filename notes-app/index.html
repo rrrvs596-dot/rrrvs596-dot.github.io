@@ -149,6 +149,10 @@
   .sample-page{background:#fff;margin:0;padding:0;line-height:0}
   .sample-page+.sample-page{border-top:1px solid #eef1f4}
   .sample-viewer.controls-hidden .sample-scroll{padding:0}
+  .sample-pdf-canvas{width:100%;height:auto;display:block;background:#fff}
+  .sample-pdf-frame{width:100%;height:100%;border:0;background:#fff;display:block}
+  .sample-choice{border:1.5px solid #d7e3ee;border-radius:14px;padding:12px;margin:8px 0;background:#f7fafc}
+  .sample-choice h4{margin:0 0 4px;font-size:15px}
   .sample-img{width:100%;height:auto;border:0;border-radius:0;background:#fff;display:block;box-shadow:none;touch-action:pan-x pan-y pinch-zoom;animation:none}
   .sample-foot{flex:0 0 auto;padding:6px 9px calc(84px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
   .sample-note{display:none}
@@ -733,6 +737,11 @@ let adminToken = SERVER_MODE ? (localStorage.getItem(LS_ADMIN_TOKEN) || "") : ""
 let adminSetOnServer = SERVER_MODE ? null : true; // null = server se abhi pata nahi chala
 let adminStudents = [];
 let adminNotes = []; // admin ke saare upload kiye notes (server mode), public list se alag
+const SAMPLE_PDF_MAX = 5 * 1024 * 1024; // 5 MB
+let pendingPdf = null;        // {data,name,size} naya chuna PDF
+let pendingPdfRemove = false; // purana PDF hatana hai
+let pendingImages = null;     // nayi chuni page images (data URI list)
+let pendingForId = undefined; // kis note ke edit ke liye pending hai
 async function api(action, payload){
   const r = await fetch(CONFIG.supabaseUrl.replace(/\/$/, "") + "/functions/v1/notes-api", {
     method: "POST",
@@ -748,6 +757,9 @@ function noteFromServer(n){
   const out = { id: n.id, cls: n.category, subject: n.subject, chapter: n.chapter || "",
     topic: n.topic || "", title: n.title, pages: n.pages || 0, medium: n.medium || "English Medium",
     demo: !!n.demo, sampleUrls: Array.isArray(n.sample_pages) ? n.sample_pages : [],
+    sampleCount: Number(n.sample_image_count) || (Array.isArray(n.sample_pages) ? n.sample_pages.length : 0),
+    hasSamplePdf: !!(n.has_sample_pdf || n.sample_pdf_name), samplePdfName: n.sample_pdf_name || "",
+    samplePdf: n.sample_pdf || "",
     sampleFetched: Array.isArray(n.sample_pages),
     validityPrices: { "3m": Number(n.price3) || 0, "6m": Number(n.price6) || 0, "1y": Number(n.price12) || 0 } };
   out.price = out.validityPrices["3m"];
@@ -1193,12 +1205,14 @@ function renderSample(){
   if (SERVER_MODE && !n.sampleFetched){
     main.innerHTML = '<div class="card empty">Loading sample…</div>';
     api("sample", { session_token: adminViewing ? adminToken : sessionToken, note_id: n.id })
-      .then(data => { n.sampleUrls = data.sample_pages || []; n.sampleFetched = true; renderSample(); })
-      .catch(e => { n.sampleUrls = []; n.sampleFetched = true; toast(e.message); renderSample(); });
+      .then(data => { n.sampleUrls = data.sample_pages || []; n.samplePdf = data.sample_pdf || "";
+        n.samplePdfName = data.sample_pdf_name || n.samplePdfName || ""; n.sampleFetched = true; renderSample(); })
+      .catch(e => { n.sampleUrls = []; n.samplePdf = ""; n.sampleFetched = true; toast(e.message); renderSample(); });
     return;
   }
   const urls = sampleUrlsFor(n);
-  if (!urls.length){
+  const pdfMode = !!n.samplePdf;
+  if (!urls.length && !pdfMode){
     main.innerHTML = `<div class="card"><h3 style="margin-top:0">${esc(n.title)}</h3>
       <p class="note-text">The sample is not available yet. Ask on WhatsApp or Telegram and we will send it to you.</p>
       <a class="btn wa block" target="_blank" rel="noopener" href="${waLink("Hello, I would like a sample of these notes: " + n.title + " (" + n.cls + " " + n.subject + ")")}">${waIcon}Ask for the sample on WhatsApp</a>
@@ -1206,7 +1220,8 @@ function renderSample(){
       ${orderButtonHtml(n, true)}</div>`;
     return;
   }
-  state.sampleIndex = Math.max(0, Math.min(state.sampleIndex, urls.length - 1));
+  const pageTotal = pdfMode ? (state.samplePdfPages || 1) : urls.length;
+  state.sampleIndex = Math.max(0, Math.min(state.sampleIndex, pageTotal - 1));
   const oldScrollBox = main.querySelector(".sample-scroll");
   const keepScrollTop = oldScrollBox ? oldScrollBox.scrollTop : null;
   document.body.classList.add("sample-open");
@@ -1226,18 +1241,19 @@ function renderSample(){
         <button class="sample-close" data-action="sample-close" aria-label="Close sample">&times;</button>
       </div>
       <div class="sample-scroll" data-action="sample-page-tap">
-        ${urls.map((u, i) => `<div class="sample-page" data-sample-page="${i}"><img class="sample-img" ${i===0 ? 'id="sampleImg"' : ""} draggable="false" oncontextmenu="return false" style="width:${Math.round(state.sampleZoom * 100)}%" src="${esc(u)}" alt="Sample page ${i + 1}"></div>`).join("")}
+        ${pdfMode ? '<div class="sample-page" data-sample-page="0"><p class="note-text" style="padding:18px;text-align:center">Loading PDF…</p></div>'
+          : urls.map((u, i) => `<div class="sample-page" data-sample-page="${i}"><img class="sample-img" ${i===0 ? 'id="sampleImg"' : ""} draggable="false" oncontextmenu="return false" style="width:${Math.round(state.sampleZoom * 100)}%" src="${esc(u)}" alt="Sample page ${i + 1}"></div>`).join("")}
       </div>
       <div class="sample-foot">
         <div class="sample-nav">
           <button class="btn sec" data-action="sample-prev" ${state.sampleIndex===0?"disabled":""}>&larr; Prev</button>
-          <span class="count">Page ${state.sampleIndex + 1} / ${urls.length}</span>
-          <button class="btn sec" data-action="sample-next" ${state.sampleIndex===urls.length-1?"disabled":""}>Next &rarr;</button>
+          <span class="count">Page ${state.sampleIndex + 1} / ${pageTotal}</span>
+          <button class="btn sec" data-action="sample-next" ${state.sampleIndex>=pageTotal-1?"disabled":""}>Next &rarr;</button>
         </div>
         <button type="button" class="sample-fullscreen" data-action="sample-fullscreen">&#9974; Full screen</button>
       </div>
       <button type="button" class="sample-edge sample-edge-prev" data-action="sample-prev" aria-label="Previous page" ${state.sampleIndex===0?"disabled":""}>&lsaquo;</button>
-      <button type="button" class="sample-edge sample-edge-next" data-action="sample-next" aria-label="Next page" ${state.sampleIndex===urls.length-1?"disabled":""}>&rsaquo;</button>
+      <button type="button" class="sample-edge sample-edge-next" data-action="sample-next" aria-label="Next page" ${state.sampleIndex>=pageTotal-1?"disabled":""}>&rsaquo;</button>
       <button type="button" class="sample-show-controls" data-action="sample-fullscreen">Show controls</button>
     </section>`;
   // Seedha handler bhi: global handler tak click na pahunche to bhi chale.
@@ -1245,16 +1261,16 @@ function renderSample(){
     btn.addEventListener("click", e => { e.stopPropagation(); toggleSampleFullscreen(); });
   });
   const scrollBox = main.querySelector(".sample-scroll");
-  const pageEls = [...main.querySelectorAll("[data-sample-page]")];
+  const pageEls = () => [...main.querySelectorAll("[data-sample-page]")];
   const updateSampleNav = () => {
     const count = main.querySelector(".sample-nav .count");
-    if (count) count.textContent = "Page " + (state.sampleIndex + 1) + " / " + urls.length;
+    if (count) count.textContent = "Page " + (state.sampleIndex + 1) + " / " + (pdfMode ? (state.samplePdfPages || 1) : urls.length);
     main.querySelectorAll("[data-action='sample-prev']").forEach(b => { b.disabled = state.sampleIndex === 0; });
-    main.querySelectorAll("[data-action='sample-next']").forEach(b => { b.disabled = state.sampleIndex === urls.length - 1; });
+    main.querySelectorAll("[data-action='sample-next']").forEach(b => { b.disabled = state.sampleIndex >= (pdfMode ? (state.samplePdfPages || 1) : urls.length) - 1; });
   };
   const goToSamplePage = (index, smooth) => {
-    state.sampleIndex = Math.max(0, Math.min(urls.length - 1, index));
-    const target = pageEls[state.sampleIndex];
+    state.sampleIndex = Math.max(0, Math.min((pdfMode ? (state.samplePdfPages || 1) : urls.length) - 1, index));
+    const target = pageEls()[state.sampleIndex];
     if (scrollBox && target){
       const top = target.offsetTop || 0;
       if (smooth && scrollBox.scrollTo) { try { scrollBox.scrollTo({ top, behavior:"smooth" }); } catch(e){ scrollBox.scrollTop = top; } }
@@ -1275,7 +1291,7 @@ function renderSample(){
     scrollBox.addEventListener("scroll", () => {
       const mid = scrollBox.scrollTop + (scrollBox.clientHeight || 0) / 2;
       let current = 0;
-      pageEls.forEach((el, i) => { if ((el.offsetTop || 0) <= mid) current = i; });
+      pageEls().forEach((el, i) => { if ((el.offsetTop || 0) <= mid) current = i; });
       if (current !== state.sampleIndex){ state.sampleIndex = current; updateSampleNav(); }
     }, { passive:true });
     // Full screen me swipe left/right: next/prev page par scroll, controls hidden hi rahen.
@@ -1291,7 +1307,7 @@ function renderSample(){
       touchX = null;
       if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       const nextIndex = state.sampleIndex + (dx < 0 ? 1 : -1);
-      if (nextIndex < 0 || nextIndex > urls.length - 1) return;
+      if (nextIndex < 0 || nextIndex > (pdfMode ? (state.samplePdfPages || 1) : urls.length) - 1) return;
       state.sampleSwipeAt = Date.now();
       goToSamplePage(nextIndex, true);
     }, { passive:true });
@@ -1301,6 +1317,73 @@ function renderSample(){
     else if (state.sampleIndex > 0) goToSamplePage(state.sampleIndex, false);
   }
   updateSampleNav();
+  if (pdfMode) renderPdfSample(n, scrollBox, updateSampleNav);
+}
+
+/* PDF sample: PDF.js (CDN) se har page canvas par, continuous scroll,
+   zoom/fullscreen wahi jo image sample me hai. CDN na mile (offline)
+   to browser ke apne PDF viewer wala frame. */
+let pdfJsPromise = null;
+function loadPdfJs(){
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfJsPromise) return pdfJsPromise;
+  pdfJsPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    sc.onload = () => {
+      try { window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; } catch(e){}
+      resolve(window.pdfjsLib);
+    };
+    sc.onerror = reject;
+    setTimeout(() => reject(new Error("pdf.js timeout")), 8000);
+    document.head.appendChild(sc);
+  });
+  return pdfJsPromise;
+}
+function pdfDataToBytes(dataUri){
+  const b64 = String(dataUri).split(",")[1] || "";
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+async function renderPdfSample(n, scrollBox, updateSampleNav){
+  const token = (state.samplePdfToken = (state.samplePdfToken || 0) + 1);
+  try {
+    const pdfjs = await loadPdfJs();
+    if (!state.samplePdfDoc || state.samplePdfDocId !== n.id){
+      state.samplePdfDoc = await pdfjs.getDocument({ data: pdfDataToBytes(n.samplePdf) }).promise;
+      state.samplePdfDocId = n.id;
+    }
+    const doc = state.samplePdfDoc;
+    state.samplePdfPages = doc.numPages;
+    if (token !== state.samplePdfToken || !scrollBox.isConnected) return;
+    scrollBox.innerHTML = "";
+    const width = (scrollBox.clientWidth || window.innerWidth || 360) * state.sampleZoom;
+    for (let i = 1; i <= doc.numPages; i++){
+      const page = await doc.getPage(i);
+      if (token !== state.samplePdfToken || !scrollBox.isConnected) return;
+      const base = page.getViewport({ scale: 1 });
+      const scale = (width / base.width) * Math.min(2, window.devicePixelRatio || 1);
+      const viewport = page.getViewport({ scale });
+      const wrap = document.createElement("div");
+      wrap.className = "sample-page"; wrap.dataset.samplePage = String(i - 1);
+      const canvas = document.createElement("canvas");
+      canvas.className = "sample-pdf-canvas";
+      canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
+      canvas.style.width = Math.round(state.sampleZoom * 100) + "%";
+      wrap.appendChild(canvas); scrollBox.appendChild(wrap);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    }
+    updateSampleNav();
+  } catch(e){
+    if (token !== state.samplePdfToken || !scrollBox.isConnected) return;
+    // Offline / CDN band: browser ka apna PDF viewer.
+    let src = n.samplePdf;
+    try { src = URL.createObjectURL(new Blob([pdfDataToBytes(n.samplePdf)], { type: "application/pdf" })); } catch(err){}
+    scrollBox.innerHTML = '<iframe class="sample-pdf-frame" title="Sample PDF" src="' + src + '"></iframe>';
+    state.samplePdfPages = 1; updateSampleNav();
+  }
 }
 
 function renderOrder(){
@@ -1679,6 +1762,9 @@ function renderAdmin(){
     return;
   }
   const edit = adminNotes.find(n => n.id === state.editId) || notes.find(n => n.id === state.editId) || {};
+  if (pendingForId !== state.editId){ pendingPdf = null; pendingPdfRemove = false; pendingImages = null; pendingForId = state.editId; }
+  const editImageCount = edit.sampleCount || (edit.sampleUrls || []).length;
+  const editPdfName = pendingPdf ? pendingPdf.name : (pendingPdfRemove ? "" : (edit.samplePdfName || (edit.samplePdf ? "sample.pdf" : "")));
   const editPrices = validityPrices(edit);
   const editTeacher = teachers.find(t => t.id === state.editTeacherId) || {};
   const uploadedNotes = SERVER_MODE ? adminNotes : notes;
@@ -1711,9 +1797,25 @@ function renderAdmin(){
         <option ${edit.medium==="Hindi Medium"?"selected":""}>Hindi Medium</option>
         <option ${edit.medium!=="Hindi Medium"?"selected":""}>English Medium</option>
       </select>
-      <label>Sample image links (one link per line, 3-4 pages)</label>
-      <textarea id="aSamples" placeholder="https://.../sample-page-1.jpg">${esc((edit.sampleUrls || []).filter(u => !u.startsWith("data:")).join("\n"))}</textarea>
-      <p class="note-text">Keep only the sample page links here. Do not put the full notes in the app — send them on WhatsApp or Telegram after payment.</p>
+      <label>Sample — choose any one option</label>
+      <div class="sample-choice">
+        <h4>Option 1: Upload sample PDF</h4>
+        <p class="note-text">One PDF file, maximum 5 MB. Students see it after login, full screen with zoom.</p>
+        ${editPdfName ? `<p class="note-text"><b>Saved PDF:</b> ${esc(editPdfName)} ${pendingPdf ? "(new file chosen — save to upload)" : ""}</p>
+        <label style="font-weight:600"><input type="checkbox" id="aPdfRemove" style="width:auto"> Remove this PDF</label>` : ""}
+        <input id="aPdfFile" type="file" accept="application/pdf,.pdf">
+        <p class="note-text" id="aPdfMsg"></p>
+      </div>
+      <div class="sample-choice">
+        <h4>Option 2: Upload sample page images</h4>
+        <p class="note-text">3-4 page photos/images. They are compressed automatically before upload.</p>
+        ${editImageCount ? `<p class="note-text"><b>Saved sample images:</b> ${editImageCount} page${editImageCount > 1 ? "s" : ""} (choose new images only to replace them)</p>` : ""}
+        <input id="aImgFiles" type="file" accept="image/*" multiple>
+        <p class="note-text" id="aImgMsg"></p>
+        <label>Or paste sample image links (one link per line, 3-4 pages)</label>
+        <textarea id="aSamples" placeholder="https://.../sample-page-1.jpg">${esc((edit.sampleUrls || []).filter(u => !u.startsWith("data:")).join("\n"))}</textarea>
+      </div>
+      <p class="note-text">Keep only the sample here (PDF or 3-4 pages). Do not put the full notes in the app — send them on Telegram after payment. If both are given, the PDF is shown first.</p>
       <button class="btn primary block" id="aSave">${state.editId ? "Save changes" : "Add notes"}</button>
       ${state.editId ? '<button class="btn sec block" data-action="admin-cancel">Cancel</button>' : ""}
     </div>
@@ -1799,6 +1901,51 @@ function renderAdmin(){
 
     <button class="btn danger block" data-action="admin-logout">Close admin</button>`;
 
+  const readAsDataUrl = file => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result)); r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+  const compressImage = async file => {
+    const dataUrl = await readAsDataUrl(file);
+    try {
+      const img = new Image();
+      await Promise.race([
+        new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = dataUrl; }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("image timeout")), 1200))]);
+      const maxW = 1200, scale = Math.min(1, maxW / (img.naturalWidth || maxW));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round((img.naturalWidth || maxW) * scale);
+      canvas.height = Math.round((img.naturalHeight || maxW) * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.82);
+    } catch(e){ return dataUrl; }
+  };
+  $("#aPdfFile").addEventListener("change", async e => {
+    const f = e.target.files[0]; const msg = $("#aPdfMsg");
+    if (!f) return;
+    if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)){
+      pendingPdf = null; msg.textContent = "That is not a PDF file. Please choose a PDF."; toast("Please choose a PDF file"); return;
+    }
+    if (f.size > SAMPLE_PDF_MAX){
+      pendingPdf = null;
+      msg.textContent = "This PDF is " + (f.size / 1048576).toFixed(1) + " MB. Maximum size is 5 MB.";
+      toast("PDF is too big — maximum 5 MB"); return;
+    }
+    pendingPdf = { data: await readAsDataUrl(f), name: f.name, size: f.size };
+    pendingPdfRemove = false;
+    msg.textContent = "PDF chosen: " + f.name + " (" + (f.size / 1048576).toFixed(2) + " MB). Press save to upload.";
+  });
+  const pdfRemoveBox = $("#aPdfRemove");
+  if (pdfRemoveBox) pdfRemoveBox.addEventListener("change", e => { pendingPdfRemove = e.target.checked; if (pendingPdfRemove) pendingPdf = null; });
+  $("#aImgFiles").addEventListener("change", async e => {
+    const files = [...e.target.files].slice(0, 4); const msg = $("#aImgMsg");
+    if (!files.length) return;
+    msg.textContent = "Preparing images…";
+    pendingImages = [];
+    for (const f of files) pendingImages.push(await compressImage(f));
+    msg.textContent = pendingImages.length + " sample image(s) chosen. Press save to upload.";
+  });
   $("#tSave").addEventListener("click", async () => {
     const name = $("#tName").value.trim(), expertise = $("#tExpertise").value.trim();
     if (!name || !expertise){ toast("Please enter the teacher name and expertise"); return; }
@@ -1880,9 +2027,15 @@ function renderAdmin(){
       pages: Number($("#aPages").value) || 0, price: price3m,
       validityPrices: { "3m": price3m, "6m": validityPriceInput("#aPrice6m", "6m"), "1y": validityPriceInput("#aPrice1y", "1y") },
       medium: $("#aMedium").value,
-      sampleUrls: $("#aSamples").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 4),
+      sampleUrls: pendingImages || $("#aSamples").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 4),
       demo: false
     };
+    const sampleImagesChanged = !!pendingImages || data.sampleUrls.length > 0;
+    if (!sampleImagesChanged) data.sampleUrls = edit.sampleUrls || [];
+    data.samplePdf = pendingPdf ? pendingPdf.data : (pendingPdfRemove ? "" : (edit.samplePdf || ""));
+    data.samplePdfName = pendingPdf ? pendingPdf.name : (pendingPdfRemove ? "" : (edit.samplePdfName || ""));
+    data.hasSamplePdf = !!data.samplePdf || (!pendingPdfRemove && !!edit.hasSamplePdf);
+    data.sampleCount = data.sampleUrls.length || edit.sampleCount || 0;
     if (SERVER_MODE){
       try {
         await api("admin_upsert_note", { session_token: adminToken,
@@ -1890,8 +2043,11 @@ function renderAdmin(){
           subject: data.subject, chapter: data.chapter, topic: data.topic, title: data.title,
           medium: data.medium, pages: data.pages, price3: data.validityPrices["3m"],
           price6: data.validityPrices["6m"], price12: data.validityPrices["1y"],
-          sample_pages: data.sampleUrls, demo: false });
-        state.editId = null; toast("Notes saved on server");
+          ...(sampleImagesChanged ? { sample_pages: data.sampleUrls } : {}),
+          ...(pendingPdf ? { sample_pdf: pendingPdf.data, sample_pdf_name: pendingPdf.name, sample_pdf_size: pendingPdf.size }
+              : pendingPdfRemove ? { sample_pdf: "" } : {}),
+          demo: false });
+        state.editId = null; pendingPdf = null; pendingPdfRemove = false; pendingImages = null; pendingForId = undefined; toast("Notes saved on server");
         await loadAdminData(); renderAdmin();
       } catch(e){ toast(e.message); }
       return;
@@ -1899,10 +2055,10 @@ function renderAdmin(){
     if (state.editId){
       const i = notes.findIndex(n => n.id === state.editId);
       if (i >= 0) notes[i] = Object.assign({}, notes[i], data);
-      state.editId = null; toast("Notes updated");
+      state.editId = null; pendingPdf = null; pendingPdfRemove = false; pendingImages = null; pendingForId = undefined; toast("Notes updated");
     } else {
       notes.push(Object.assign({ id: "n" + Date.now() }, data));
-      toast("Notes added");
+      pendingPdf = null; pendingPdfRemove = false; pendingImages = null; pendingForId = undefined; toast("Notes added");
     }
     save(LS_NOTES, notes); renderAdmin();
   });
@@ -2066,12 +2222,12 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample" && note){
     if (!currentUser){ requireLogin({ view:"sample", noteId:note.id }); return; }
-    state.sampleNote = note; state.sampleIndex = 0; state.sampleFromAdmin = false; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; show("sample");
+    state.sampleNote = note; state.sampleIndex = 0; state.sampleFromAdmin = false; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; state.samplePdfPages = 0; state.samplePdfDoc = null; show("sample");
   }
   else if (action === "admin-sample"){
     const adminNote = adminNotes.find(n => n.id === id) || note;
     if (!adminOn || !adminNote){ toast("Please open Admin first"); return; }
-    state.sampleNote = adminNote; state.sampleIndex = 0; state.sampleFromAdmin = true; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; show("sample");
+    state.sampleNote = adminNote; state.sampleIndex = 0; state.sampleFromAdmin = true; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; state.samplePdfPages = 0; state.samplePdfDoc = null; show("sample");
   }
   else if (action === "order" && note){
     if (!currentUser){ requireLogin({ view:"order", noteId:note.id }); return; }
