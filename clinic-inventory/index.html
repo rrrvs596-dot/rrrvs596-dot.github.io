@@ -204,6 +204,17 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .attday.absent{background:#fdecec;border-color:#f2b8b8;color:var(--red)}
 .attday.half{background:#fff1de;border-color:#f3ddba;color:var(--amber)}
 .pricegrid{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
+.pcount{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:13px;padding:10px 12px;margin-top:9px;background:#fbfdfe}
+.pcount.expired{background:#fdf0f0;border-color:#f2b8b8}
+.pcount.counted{border-color:#9fd4b6;background:#f2faf5}
+.pcount.expired.counted{background:#fdf6ec;border-color:#e8c39a}
+.pcount .pcname{font-weight:700}
+.pcount label{margin:0 0 3px;text-align:center}
+.pcount input{text-align:center;font-weight:800}
+.pcprog{font-weight:800;color:var(--teal2);margin-top:8px}
+.pcsummary{max-height:38vh;overflow-y:auto;border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-top:10px;background:#fbfdfe}
+.pcsummary .line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.pcsummary .line:last-child{border-bottom:0}
 </style>
 </head>
 <body>
@@ -365,7 +376,7 @@ function clearSessionAndDrafts(){
   AUTH_TOKEN="";
   try{
     localStorage.removeItem(SESSION_KEY);
-    Object.keys(localStorage).filter(k=>k.startsWith("clinic_draft_v1_"))
+    Object.keys(localStorage).filter(k=>k.startsWith("clinic_draft_v1_")||k.startsWith("clinic_physical_count_draft"))
       .forEach(k=>localStorage.removeItem(k));
     sessionStorage.removeItem("role");
   }catch(e){}
@@ -460,7 +471,7 @@ function expiryPill(b){const d=daysTo(b.expiry_date);
 function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function modal(html,skipCapture=false){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div class="sheet">${html}</div>`;
   m.addEventListener("click",async e=>{if(e.target!==m||m.classList.contains("confirmleave"))return;
-    if(formDirty()&&!(await confirmLeave()))return;m.remove();captureBaseline()});
+    if(!m.querySelector("#pc_rows")&&formDirty()&&!(await confirmLeave()))return;m.remove();captureBaseline()});
   document.body.appendChild(m);if(!skipCapture)captureBaseline();return m}
 /* ===== In-app back: header button + phone back/swipe ===== */
 function formSnapshot(){
@@ -487,7 +498,7 @@ async function closeTopOverlay(){
   const sheets=[...document.querySelectorAll(".modal:not(.confirmleave)")];
   const sheet=sheets[sheets.length-1];
   if(sheet){
-    if(formDirty()&&!(await confirmLeave()))return "cancelled";
+    if(!sheet.querySelector("#pc_rows")&&formDirty()&&!(await confirmLeave()))return "cancelled";
     sheet.remove();captureBaseline();return true;
   }
   return false;
@@ -612,6 +623,10 @@ function vStock(){
       <select id="sort" style="width:auto;padding:7px 10px;border-radius:99px;font-size:13px;font-weight:600">
         ${[["name","Sort: Name"],["expiry","Nearest expiry"],["days","Fewest days left"],["stock","Lowest stock"]].map(([v,l])=>`<option value="${v}" ${SORT===v?"selected":""}>${l}</option>`).join("")}
       </select></div>
+    ${isOwner()?(()=>{const d=pcDraft();const done=DB.batches.filter(b=>Object.prototype.hasOwnProperty.call(d,b.id)).length;
+      return`<div class="card"><h2>${ic("usage")} Physical count — update today's stock</h2>
+      <p class="note">Count the real stock on the shelf and enter today's actual quantity batch by batch. The app will then continue from today — old consumption does not have to be entered. Counted values stay saved on this phone until you save.${done?` <b>${done} of ${DB.batches.length} batches counted so far.</b>`:""}</p>
+      <button class="btn" id="physicalCount">${done?"Continue physical count ("+done+"/"+DB.batches.length+")":"Start physical count"}</button></div>`})():""}
     ${isOwner()?`<div class="card"><h2>${ic("bill")} Selling prices (per unit)</h2>
       <p class="note">Set or change the selling price of every batch, including old stock. Only you can see or change prices — the employee only sees the bill total to collect. Batches without a price: <b>${DB.batches.filter(b=>b.selling_price===null||b.selling_price===undefined||b.selling_price==="").length}</b></p>
       <button class="btn sec" id="bulkPrice">Set batch prices</button></div>`:""}
@@ -619,6 +634,7 @@ function vStock(){
   $("#q").oninput=e=>{QUERY=e.target.value;const p=e.target.selectionStart;vStock();const q=$("#q");q.focus();q.setSelectionRange(p,p)};
   $$(".chip").forEach(c=>c.onclick=()=>{FILTER=c.dataset.f;vStock()});
   const bp=$("#bulkPrice");if(bp)bp.onclick=bulkPriceModal;
+  const pc=$("#physicalCount");if(pc)pc.onclick=physicalCountModal;
   $("#sort").onchange=e=>{SORT=e.target.value;vStock()};
   bindMedButtons();
 }
@@ -682,6 +698,129 @@ function bulkPriceModal(){
       await audit("price",changed+" batch selling prices updated");
       el.remove();toast(changed?changed+" prices saved":"No price changed");render();
     }catch(e){btn.disabled=false;btn.textContent="Save prices";toast("Could not save: "+e.message)}
+  };
+}
+
+/* ================= Physical count — update today's stock (owner only) =================
+   Old stock was entered months ago and much of it has been consumed
+   since (recorded in the paper register). Instead of entering old
+   consumption, the owner counts the shelf today and sets each batch
+   to its actual quantity; from then on the app continues from today.
+   Counted values are kept as a draft on this phone (no expiry) until
+   saved, so counting can be done slowly, batch by batch. Saving goes
+   through the server physical_count action, which is owner only and
+   writes every old -> new change into history/audit. */
+const PC_DRAFT_KEY="clinic_physical_count_draft_owner";
+function pcDraft(){const d=lsGet(PC_DRAFT_KEY);return d&&d.counts&&typeof d.counts==="object"?d.counts:{}}
+function pcSaveDraft(counts){
+  if(Object.keys(counts).length)lsSet(PC_DRAFT_KEY,{counts,at:Date.now()});
+  else try{localStorage.removeItem(PC_DRAFT_KEY)}catch(e){}
+}
+function physicalCountModal(){
+  if(!isOwner())return;
+  const rows=DB.batches.slice().sort((a,b)=>{
+    const ma=medById(a.medicine_id)?.name||"",mb=medById(b.medicine_id)?.name||"";
+    return ma.localeCompare(mb)||String(a.expiry_date).localeCompare(String(b.expiry_date))});
+  const counts=pcDraft();
+  // Drop draft values for batches that no longer exist.
+  let pruned=false;
+  for(const id of Object.keys(counts))if(!rows.find(b=>b.id===id)){delete counts[id];pruned=true}
+  if(pruned)pcSaveDraft(counts);
+  const el=modal(`<h2>Physical count — update today's stock</h2>
+    <p class="note">Count each batch on the shelf and enter the <b>actual quantity today</b>. Batches you leave blank stay exactly as the app shows them. Counted values are saved on this phone as you type, so you can close this and continue later.</p>
+    <div class="warn">Expired batches are shown in red — enter <b>0</b> for them and keep them aside separately for return. Do not dispense expired stock.</div>
+    <div class="searchbar">${ic("search")}<input id="pc_q" placeholder="Search medicine or batch no…"></div>
+    <div class="pcprog" id="pc_progress"></div>
+    <div class="bar"><i id="pc_bar" style="width:0%"></i></div>
+    <div id="pc_rows">${rows.map(b=>{const m=medById(b.medicine_id)||{};const expired=daysTo(b.expiry_date)<0;
+      const val=Object.prototype.hasOwnProperty.call(counts,b.id)?counts[b.id]:"";
+      return`<div class="pcount ${expired?"expired":""} ${val!==""?"counted":""}" data-pc-row="${b.id}" data-search="${esc((m.name+" "+(m.strength||"")+" "+(b.batch_no||"")).toLowerCase())}">
+      <div><div class="pcname">${esc(m.name||"—")} ${esc(m.strength||"")}</div>
+      <div class="note">Batch ${esc(b.batch_no||"—")} · Expiry ${fmtD(b.expiry_date)} ${expiryPill(b)}<br>
+      App shows: <b>${esc(b.qty_remaining)} ${esc(m.unit||"")}</b>${expired?'<br><b style="color:var(--red)">Expired — enter 0, keep aside for return</b>':""}</div></div>
+      <div><label>Actual today</label><input type="number" step="any" min="0" inputmode="decimal" data-pc-qty="${b.id}" value="${esc(val)}" placeholder="Actual" aria-label="Actual quantity today for ${esc(m.name||"medicine")} batch ${esc(b.batch_no||"")}"></div></div>`}).join("")}</div>
+    <button class="btn" id="pc_save">Save today's stock</button>
+    <button class="btn sec" id="pc_close">Close — counted values stay saved on this phone</button>
+    <button class="btn danger" id="pc_clear">Clear counted values</button>`);
+  const progress=()=>{
+    const done=el.querySelectorAll("[data-pc-qty]").length?
+      [...el.querySelectorAll("[data-pc-qty]")].filter(i=>i.value!=="").length:0;
+    el.querySelector("#pc_progress").textContent=
+      `Counted ${done} of ${rows.length} batches`+(done<rows.length?` · ${rows.length-done} still to count`:" · all counted");
+    el.querySelector("#pc_bar").style.width=(rows.length?done/rows.length*100:0)+"%";
+  };
+  progress();
+  el.querySelector("#pc_q").oninput=e=>{const q=e.target.value.toLowerCase();
+    el.querySelectorAll("[data-pc-row]").forEach(r=>r.style.display=r.dataset.search.includes(q)?"":"none")};
+  el.addEventListener("input",e=>{
+    const inp=e.target.closest("[data-pc-qty]");if(!inp)return;
+    const id=inp.dataset.pcQty;
+    if(inp.value==="")delete counts[id];else counts[id]=inp.value;
+    pcSaveDraft(counts);
+    inp.closest("[data-pc-row]").classList.toggle("counted",inp.value!=="");
+    progress();
+  });
+  el.querySelector("#pc_close").onclick=()=>{el.remove();render()};
+  el.querySelector("#pc_clear").onclick=()=>{
+    if(!confirm("Clear all counted values? Stock in the app will not change."))return;
+    for(const id of Object.keys(counts))delete counts[id];
+    pcSaveDraft(counts);
+    el.querySelectorAll("[data-pc-qty]").forEach(i=>{i.value="";i.closest("[data-pc-row]").classList.remove("counted")});
+    progress();toast("Counted values cleared");
+  };
+  el.querySelector("#pc_save").onclick=()=>{
+    const counted=[];
+    for(const inp of el.querySelectorAll("[data-pc-qty]")){
+      if(inp.value==="")continue;
+      const qty=parseFloat(inp.value);
+      if(!Number.isFinite(qty)||qty<0){toast("Quantity cannot be negative — please check the red entry");inp.focus();return}
+      const b=DB.batches.find(x=>x.id===inp.dataset.pcQty);if(b)counted.push({b,qty,old:num(b.qty_remaining)});
+    }
+    if(!counted.length)return toast("Count at least one batch first");
+    const changed=counted.filter(({qty,old})=>qty!==old);
+    if(!changed.length)return toast("Counted quantities match the app — nothing to change");
+    const net=Math.round(changed.reduce((sum,{qty,old})=>sum+qty-old,0)*100)/100;
+    const notCounted=rows.length-counted.length;
+    const sum=modal(`<h2>Save today's stock?</h2>
+      <p class="note"><b>${changed.length} batch${changed.length===1?"":"es"} will change</b> to today's counted quantity.
+      ${counted.length-changed.length} counted batch${counted.length-changed.length===1?"":"es"} already match the app.
+      ${notCounted} batch${notCounted===1?" was":"es were"} not counted and will stay as shown.
+      In total the stock will be <b>${Math.abs(net)} ${net<0?"less":net>0?"more":"same"}</b> than the app shows now.
+      Every change will be written in History (audit); old records are not deleted.</p>
+      <div class="pcsummary">${changed.map(({b,qty,old})=>{const m=medById(b.medicine_id)||{};
+        const diff=Math.round((qty-old)*100)/100;
+        return`<div class="line"><span><b>${esc(m.name||"—")} ${esc(m.strength||"")}</b> · Batch ${esc(b.batch_no||"—")}</span>
+        <span>${old} → <b>${qty}</b> ${esc(m.unit||"")} (${diff>0?"+"+diff:diff})</span></div>`}).join("")}</div>
+      <button class="btn" id="pc_confirm">Yes, save today's stock</button>
+      <button class="btn sec" id="pc_back">Back — keep counting</button>`);
+    sum.querySelector("#pc_back").onclick=()=>{sum.remove();captureBaseline()};
+    sum.querySelector("#pc_confirm").onclick=async()=>{
+      const btn=sum.querySelector("#pc_confirm");btn.disabled=true;btn.textContent="Saving…";
+      try{
+        let updated=changed.length;
+        if(DEMO){
+          for(const {b,qty} of changed)b.qty_remaining=qty;
+          saveDemo();
+          await audit("physical-count",`Physical count ${fmtD(today())} — ${changed.length} batch${changed.length===1?"":"es"} updated. `+
+            changed.map(({b,qty,old})=>{const m=medById(b.medicine_id)||{};
+              return`${m.name||"Medicine"}${m.strength?" "+m.strength:""} batch ${b.batch_no||"—"}: ${old} → ${qty}`}).join("; "));
+        }else{
+          const r=await api("physical_count",{counts:changed.map(({b,qty})=>({batch_id:b.id,qty}))});
+          updated=r.updated??changed.length;
+          for(const ch of r.changes||[]){
+            const b=DB.batches.find(x=>x.id===ch.batch_id);if(b)b.qty_remaining=ch.new_qty;
+          }
+          if(r.audit&&!DB.audit.find(a=>a.id===r.audit.id))DB.audit.push(r.audit);
+        }
+        pcSaveDraft({});
+        sum.remove();el.remove();
+        toast(`Today's stock saved — ${updated} batch${updated===1?"":"es"} updated`);
+        render();
+      }catch(e){
+        btn.disabled=false;btn.textContent="Yes, save today's stock";
+        toast("Could not save today's stock: "+e.message);
+      }
+    };
   };
 }
 function editBatch(id){
