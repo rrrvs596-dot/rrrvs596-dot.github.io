@@ -147,12 +147,14 @@
   .sample-close:active{transform:scale(.94);background:rgba(255,255,255,.22)}
   .sample-scroll{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#dfe7ef;touch-action:pan-x pan-y pinch-zoom}
   .sample-img{width:100%;height:auto;border:0;border-radius:0;background:#fff;display:block;box-shadow:none;touch-action:pan-x pan-y pinch-zoom;animation:none}
-  .sample-foot{flex:0 0 auto;padding:6px 9px calc(14px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
+  .sample-foot{flex:0 0 auto;padding:6px 9px calc(84px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
   .sample-note{display:none}
   .sample-nav{display:flex;align-items:center;gap:10px;margin-top:0}
   .sample-nav .btn{flex:0 0 auto;padding:9px 16px}
   .sample-nav .count{flex:1;text-align:center;font-weight:800;color:#fff}
   .sample-viewer.controls-hidden .sample-head,.sample-viewer.controls-hidden .sample-foot{display:none}
+  .sample-show-controls{display:none;position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1001;padding:10px 14px;border:1px solid rgba(255,255,255,.5);border-radius:999px;background:rgba(11,29,56,.88);color:#fff;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;touch-action:manipulation}
+  .sample-viewer.controls-hidden .sample-show-controls{display:block}
   .sample-fullscreen{display:block;width:100%;margin-top:7px;padding:12px;border:0;border-radius:12px;background:#0e7c86;color:#fff;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
   .sample-tools{display:flex;align-items:center;gap:6px}
   .sample-tool{flex:0 0 auto;min-width:38px;height:38px;padding:0 8px;border:1px solid rgba(255,255,255,.4);border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:14px;font-weight:700;line-height:1;cursor:pointer;font-family:inherit}
@@ -294,7 +296,7 @@ const CONFIG = {
    token. The browser cannot touch the database tables directly (anon
    grants revoked). Empty config = demo mode, old localStorage behaviour. */
 const SERVER_MODE = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
-const APP_VERSION = "2026.12.27-admin-notes";
+const APP_VERSION = "2026.12.27-fullscreen";
 /* ============================================================ */
 
 /* Full category structure. active:true = notes are available now.
@@ -1160,6 +1162,17 @@ function refreshList(){
   const h = main.querySelector("h2"); if (h) h.textContent = list.length + " notes";
 }
 
+function toggleSampleFullscreen(){
+  document.body.classList.add("sample-open");
+  state.sampleControlsHidden = !state.sampleControlsHidden;
+  renderSample();
+  try {
+    const el = document.querySelector(".sample-viewer");
+    if (state.sampleControlsHidden && el && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (state.sampleControlsHidden && el && el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (!state.sampleControlsHidden && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch(e) {}
+}
 function renderSample(){
   document.body.classList.remove("sample-open");
   const n = state.sampleNote;
@@ -1208,9 +1221,14 @@ function renderSample(){
           <span class="count">Page ${state.sampleIndex + 1} / ${urls.length}</span>
           <button class="btn sec" data-action="sample-next" ${state.sampleIndex===urls.length-1?"disabled":""}>Next &rarr;</button>
         </div>
-        <button class="sample-fullscreen" data-action="sample-fullscreen">${state.sampleControlsHidden ? "Show controls" : "&#9974; Full screen"}</button>
+        <button type="button" class="sample-fullscreen" data-action="sample-fullscreen">&#9974; Full screen</button>
       </div>
+      <button type="button" class="sample-show-controls" data-action="sample-fullscreen">Show controls</button>
     </section>`;
+  // Seedha handler bhi: global handler tak click na pahunche to bhi chale.
+  main.querySelectorAll("[data-action='sample-fullscreen']").forEach(btn => {
+    btn.addEventListener("click", e => { e.stopPropagation(); toggleSampleFullscreen(); });
+  });
 }
 
 function renderOrder(){
@@ -1998,17 +2016,7 @@ main.addEventListener("click", e => {
       else if (!state.sampleLandscape && screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
     } catch(e) {}
   }
-  else if (action === "sample-fullscreen"){
-    document.body.classList.add("sample-open");
-    state.sampleControlsHidden = !state.sampleControlsHidden;
-    renderSample();
-    try {
-      const el = document.querySelector(".sample-viewer");
-      if (state.sampleControlsHidden && el && el.requestFullscreen) el.requestFullscreen().catch(() => {});
-      else if (state.sampleControlsHidden && el && el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      else if (!state.sampleControlsHidden && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    } catch(e) {}
-  }
+  else if (action === "sample-fullscreen"){ toggleSampleFullscreen(); }
   else if (action === "sample-page-tap"){
     if (state.sampleControlsHidden){ state.sampleControlsHidden = false; renderSample(); }
   }
