@@ -139,7 +139,7 @@
   body.sample-open header,body.sample-open #greeting,body.sample-open nav{display:none !important}
   body.sample-open main{padding:0;overflow:hidden;animation:none !important;transform:none !important}
   .sample-viewer{position:fixed;inset:0;width:100vw;height:100dvh;z-index:999;display:flex;flex-direction:column;background:#0b1d38;color:#fff}
-  .sample-head{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:calc(6px + env(safe-area-inset-top)) 9px 6px;background:rgba(11,29,56,.97);border-bottom:1px solid rgba(255,255,255,.16)}
+  .sample-head{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:calc(58px + env(safe-area-inset-top)) 9px 6px;background:rgba(11,29,56,.97);border-bottom:1px solid rgba(255,255,255,.16)}
   .sample-head-text{flex:1;min-width:0}
   .sample-head h2{margin:0;color:#fff;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sample-head p{display:none}
@@ -147,11 +147,12 @@
   .sample-close:active{transform:scale(.94);background:rgba(255,255,255,.22)}
   .sample-scroll{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#dfe7ef;touch-action:pan-x pan-y pinch-zoom}
   .sample-img{width:100%;height:auto;border:0;border-radius:0;background:#fff;display:block;box-shadow:none;touch-action:pan-x pan-y pinch-zoom;animation:none}
-  .sample-foot{flex:0 0 auto;padding:6px 9px calc(6px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
+  .sample-foot{flex:0 0 auto;padding:6px 9px calc(14px + env(safe-area-inset-bottom));background:rgba(11,29,56,.97);border-top:1px solid rgba(255,255,255,.16)}
   .sample-note{display:none}
   .sample-nav{display:flex;align-items:center;gap:10px;margin-top:0}
   .sample-nav .btn{flex:0 0 auto;padding:9px 16px}
   .sample-nav .count{flex:1;text-align:center;font-weight:800;color:#fff}
+  .sample-viewer.controls-hidden .sample-head,.sample-viewer.controls-hidden .sample-foot{display:none}
   .sample-fullscreen{display:block;width:100%;margin-top:7px;padding:12px;border:0;border-radius:12px;background:#0e7c86;color:#fff;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
   .sample-tools{display:flex;align-items:center;gap:6px}
   .sample-tool{flex:0 0 auto;min-width:38px;height:38px;padding:0 8px;border:1px solid rgba(255,255,255,.4);border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:14px;font-weight:700;line-height:1;cursor:pointer;font-family:inherit}
@@ -163,8 +164,8 @@
   @media (orientation:landscape){
     .sample-viewer{width:100vw;height:100dvh}
     .sample-img{width:100%}
-    .sample-head{padding-top:5px;padding-bottom:5px}
-    .sample-foot{padding-top:5px;padding-bottom:5px}
+    .sample-head{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:5px}
+    .sample-foot{padding-top:5px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
   }
   .upi-box{background:var(--tint);border:1.5px dashed #9fc3cb;border-radius:14px;padding:16px;text-align:center;margin-top:14px}
   .upi-id{font-size:18px;font-weight:800;word-break:break-all;color:var(--navy)}
@@ -804,7 +805,7 @@ async function initServer(){
 }
 
 const state = { view:"home", stack:[], search:"", filterClass:"", filterSubject:"", filterMedium:"",
-                sampleNote:null, sampleIndex:0, sampleFromAdmin:false, sampleLandscape:false, sampleZoom:1, orderNote:null, orderValidity:"3m", editId:null, reqPrefill:"", reqPrefillSubject:"",
+                sampleNote:null, sampleIndex:0, sampleFromAdmin:false, sampleLandscape:false, sampleZoom:1, sampleControlsHidden:false, orderNote:null, orderValidity:"3m", editId:null, reqPrefill:"", reqPrefillSubject:"",
                 browseClass:"", browseSubject:"", editTeacherId:null, teacherBooking:{},
                 pendingAfterLogin:null };
 let deferredInstallPrompt = null;
@@ -1184,7 +1185,7 @@ function renderSample(){
   state.sampleIndex = Math.min(state.sampleIndex, urls.length - 1);
   document.body.classList.add("sample-open");
   main.innerHTML = `
-    <section class="sample-viewer${state.sampleLandscape ? " landscape" : ""}" aria-label="Sample viewer">
+    <section class="sample-viewer${state.sampleLandscape ? " landscape" : ""}${state.sampleControlsHidden ? " controls-hidden" : ""}" aria-label="Sample viewer">
       <div class="sample-head">
         <div class="sample-head-text">
           <h2>${esc(n.title)}${n.demo ? '<span class="badge">Demo</span>' : ""}</h2>
@@ -1198,7 +1199,7 @@ function renderSample(){
         </div>
         <button class="sample-close" data-action="sample-close" aria-label="Close sample">&times;</button>
       </div>
-      <div class="sample-scroll">
+      <div class="sample-scroll" data-action="sample-page-tap">
         <img class="sample-img" id="sampleImg" draggable="false" oncontextmenu="return false" style="width:${Math.round(state.sampleZoom * 100)}%" src="${esc(urls[state.sampleIndex])}" alt="Sample page ${state.sampleIndex + 1}">
       </div>
       <div class="sample-foot">
@@ -1207,7 +1208,7 @@ function renderSample(){
           <span class="count">Page ${state.sampleIndex + 1} / ${urls.length}</span>
           <button class="btn sec" data-action="sample-next" ${state.sampleIndex===urls.length-1?"disabled":""}>Next &rarr;</button>
         </div>
-        <button class="sample-fullscreen" data-action="sample-fullscreen">&#9974; Full screen</button>
+        <button class="sample-fullscreen" data-action="sample-fullscreen">${state.sampleControlsHidden ? "Show controls" : "&#9974; Full screen"}</button>
       </div>
     </section>`;
 }
@@ -1975,12 +1976,12 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample" && note){
     if (!currentUser){ requireLogin({ view:"sample", noteId:note.id }); return; }
-    state.sampleNote = note; state.sampleIndex = 0; state.sampleFromAdmin = false; state.sampleLandscape = false; state.sampleZoom = 1; show("sample");
+    state.sampleNote = note; state.sampleIndex = 0; state.sampleFromAdmin = false; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; show("sample");
   }
   else if (action === "admin-sample"){
     const adminNote = adminNotes.find(n => n.id === id) || note;
     if (!adminOn || !adminNote){ toast("Please open Admin first"); return; }
-    state.sampleNote = adminNote; state.sampleIndex = 0; state.sampleFromAdmin = true; state.sampleLandscape = false; state.sampleZoom = 1; show("sample");
+    state.sampleNote = adminNote; state.sampleIndex = 0; state.sampleFromAdmin = true; state.sampleLandscape = false; state.sampleZoom = 1; state.sampleControlsHidden = false; show("sample");
   }
   else if (action === "order" && note){
     if (!currentUser){ requireLogin({ view:"order", noteId:note.id }); return; }
@@ -1999,11 +2000,17 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample-fullscreen"){
     document.body.classList.add("sample-open");
+    state.sampleControlsHidden = !state.sampleControlsHidden;
+    renderSample();
     try {
       const el = document.querySelector(".sample-viewer");
-      if (el && el.requestFullscreen) el.requestFullscreen().catch(() => {});
-      else if (el && el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      if (state.sampleControlsHidden && el && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (state.sampleControlsHidden && el && el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (!state.sampleControlsHidden && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     } catch(e) {}
+  }
+  else if (action === "sample-page-tap"){
+    if (state.sampleControlsHidden){ state.sampleControlsHidden = false; renderSample(); }
   }
   else if (action === "sample-zoom-in"){ state.sampleZoom = Math.min(3, Math.round((state.sampleZoom + 0.25) * 100) / 100); renderSample(); }
   else if (action === "sample-zoom-out"){ state.sampleZoom = Math.max(0.5, Math.round((state.sampleZoom - 0.25) * 100) / 100); renderSample(); }
