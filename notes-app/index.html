@@ -261,6 +261,7 @@ const CONFIG = {
    token. The browser cannot touch the database tables directly (anon
    grants revoked). Empty config = demo mode, old localStorage behaviour. */
 const SERVER_MODE = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
+const APP_VERSION = "2026.12.27-admin-notes";
 /* ============================================================ */
 
 /* Full category structure. active:true = notes are available now.
@@ -671,8 +672,9 @@ const LS_TOKEN = "notesApp.session.v1";
 const LS_ADMIN_TOKEN = "notesApp.adminSession.v1";
 let sessionToken = SERVER_MODE ? (localStorage.getItem(LS_TOKEN) || "") : "";
 let adminToken = SERVER_MODE ? (localStorage.getItem(LS_ADMIN_TOKEN) || "") : "";
-let adminSetOnServer = true;
+let adminSetOnServer = SERVER_MODE ? null : true; // null = server se abhi pata nahi chala
 let adminStudents = [];
+let adminNotes = []; // admin ke saare upload kiye notes (server mode), public list se alag
 async function api(action, payload){
   const r = await fetch(CONFIG.supabaseUrl.replace(/\/$/, "") + "/functions/v1/notes-api", {
     method: "POST",
@@ -728,7 +730,8 @@ async function loadServerListing(){
 async function loadAdminData(){
   const data = await api("admin_data", { session_token: adminToken });
   adminStudents = data.students || [];
-  notes = (data.notes || []).map(noteFromServer);
+  adminNotes = (data.notes || []).map(noteFromServer);
+  notes = adminNotes;
   teachers = (data.teachers || []).map(teacherFromServer);
   orders = (data.orders || []).map(orderFromServer);
   requirements = (data.requests || []).map(requestFromServer);
@@ -740,13 +743,24 @@ async function initServer(){
       try { applyStudentBundle(await api("me", { session_token: sessionToken })); }
       catch(e){ sessionToken = ""; localStorage.removeItem(LS_TOKEN); currentUser = null; accountRecord = null; }
     }
+    if (adminToken){
+      // Admin session reopen par bhi bana rahe, taaki upload kiye notes
+      // Admin tab me turant dikhen. Public listing home ke liye wapas lao.
+      try {
+        await loadAdminData();
+        adminOn = true;
+        await loadServerListing();
+      } catch(e){ adminToken = ""; localStorage.removeItem(LS_ADMIN_TOKEN); adminOn = false; }
+    }
   } catch(e){ toast("Could not reach the server. Please check your internet and reopen the app."); }
   renderHeader();
-  show("home", false);
+  // Server list aa gayi: jo screen khuli hai wahi taaza karo, user ko
+  // zabardasti home par mat bhejo.
+  if (["home","notes","subjects","chapters","admin","teachers"].includes(state.view)) renderers[state.view]();
 }
 
 const state = { view:"home", stack:[], search:"", filterClass:"", filterSubject:"", filterMedium:"",
-                sampleNote:null, sampleIndex:0, orderNote:null, orderValidity:"3m", editId:null, reqPrefill:"", reqPrefillSubject:"",
+                sampleNote:null, sampleIndex:0, sampleFromAdmin:false, orderNote:null, orderValidity:"3m", editId:null, reqPrefill:"", reqPrefillSubject:"",
                 browseClass:"", browseSubject:"", editTeacherId:null, teacherBooking:{},
                 pendingAfterLogin:null };
 let deferredInstallPrompt = null;
@@ -1010,6 +1024,7 @@ function renderHome(){
       <p class="note-text">After payment, the full notes PDF is shared with you on Telegram. Only samples stay in this app. WhatsApp is for payment screenshot and help.</p>
       ${contactButtons()}
     </div>
+    <p class="small" style="text-align:center;margin:18px 0 4px">S.Raj Solutions · Version ${APP_VERSION}</p>
     <div class="card demand">
       <h3>Which class notes do you need?</h3>
       <p>Did not find your notes above? Tell us if you need any specific notes — share the class, subject and chapter, and the notes will be prepared for you.</p>
@@ -1101,10 +1116,11 @@ function refreshList(){
 function renderSample(){
   const n = state.sampleNote;
   if (!n) { show("notes", false); return; }
-  if (!currentUser){ requireLogin({ view:"sample", noteId:n.id }); return; }
+  const adminViewing = !!(state.sampleFromAdmin && adminOn);
+  if (!currentUser && !adminViewing){ requireLogin({ view:"sample", noteId:n.id }); return; }
   if (SERVER_MODE && !n.sampleFetched){
     main.innerHTML = '<div class="card empty">Loading sample…</div>';
-    api("sample", { session_token: sessionToken, note_id: n.id })
+    api("sample", { session_token: adminViewing ? adminToken : sessionToken, note_id: n.id })
       .then(data => { n.sampleUrls = data.sample_pages || []; n.sampleFetched = true; renderSample(); })
       .catch(e => { n.sampleUrls = []; n.sampleFetched = true; toast(e.message); renderSample(); });
     return;
@@ -1122,7 +1138,7 @@ function renderSample(){
   main.innerHTML = `
     <h2>${esc(n.title)}${n.demo ? '<span class="badge">Demo</span>' : ""}</h2>
     <p class="note-text">${esc(n.cls)} · ${esc(n.subject)} · ${esc(n.chapter)} — ${esc(n.topic)}<br>
-    This is only a sample. The full notes (${esc(n.pages)} pages) will be sent on WhatsApp or Telegram after payment.</p>
+    This is only a sample. The full notes (${esc(n.pages)} pages) will be sent on WhatsApp or Telegram after payment.${adminViewing ? "<br><b>Admin view:</b> you are seeing your own uploaded sample." : ""}</p>
     <img class="sample-img" id="sampleImg" src="${esc(urls[state.sampleIndex])}" alt="Sample page ${state.sampleIndex + 1}">
     <div class="sample-nav">
       <button class="btn sec" data-action="sample-prev" ${state.sampleIndex===0?"disabled":""}>&larr; Prev</button>
@@ -1462,14 +1478,32 @@ function renderInstall(){
   });
 }
 
+function adminNoteItemHtml(n){
+  const prices = validityPrices(n);
+  const priceText = hasPrice(n)
+    ? "3 months " + money(prices["3m"]) + " · 6 months " + money(prices["6m"]) + " · 1 year " + money(prices["1y"])
+    : "Price coming soon";
+  return `<div class="admin-item" data-admin-note="${esc(n.id)}"><b>${esc(n.title)}</b>${n.demo ? '<span class="badge">Demo</span>' : ""}
+    <div class="small">${esc(n.cls)} · ${esc(n.subject)}${n.chapter ? " · Chapter: " + esc(n.chapter) : ""}${n.topic ? " · Topic: " + esc(n.topic) : ""}<br>${esc(n.medium || "English Medium")} · ${esc(n.pages)} pages · ${priceText}</div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn primary" data-action="admin-sample" data-id="${esc(n.id)}">View sample</button>
+      <button class="btn sec" data-action="admin-edit" data-id="${esc(n.id)}">Edit</button>
+      <button class="btn danger" data-action="admin-delete" data-id="${esc(n.id)}">Delete</button>
+    </div></div>`;
+}
 function renderAdmin(){
   if (!adminOn){
-    const setupNeeded = SERVER_MODE && !adminSetOnServer;
+    const setupNeeded = SERVER_MODE && adminSetOnServer === false;
+    const checking = SERVER_MODE && adminSetOnServer === null;
+    if (checking) loadServerListing().then(() => { if (state.view === "admin" && !adminOn) renderAdmin(); }).catch(() => {});
     main.innerHTML = `<h2>Admin</h2><div class="card">
+      ${setupNeeded ? '<h3 style="margin-top:0">Create your admin password first</h3><p class="note-text">Your uploaded notes are saved on the server. Create your admin password first, then open Admin — all your uploaded notes will appear here.</p>' : ""}
+      ${checking ? '<p class="note-text">Checking the server… your uploaded notes will appear here after you open Admin.</p>' : ""}
       <label>${SERVER_MODE ? (setupNeeded ? "Create your admin password" : "Admin password") : "Admin PIN"}</label>
       <input id="pinInput" type="password" ${SERVER_MODE ? "" : 'inputmode="numeric"'} placeholder="${SERVER_MODE ? "Enter admin password" : "Enter PIN"}">
       ${setupNeeded ? '<p class="note-text">First time only: make a strong admin password (at least 8 characters) and save it safely. It is checked on the server, never shown in the app.</p>' : ""}
-      <button class="btn primary block" id="pinBtn">${setupNeeded ? "Set admin password" : "Open admin"}</button></div>`;
+      <button class="btn primary block" id="pinBtn" ${checking ? "disabled" : ""}>${checking ? "Please wait…" : setupNeeded ? "Set admin password and see my notes" : "Open admin"}</button>
+      <p class="small" style="text-align:center;margin-top:10px">Version ${APP_VERSION}</p></div>`;
     $("#pinBtn").addEventListener("click", async () => {
       if (SERVER_MODE){
         try {
@@ -1489,10 +1523,15 @@ function renderAdmin(){
     });
     return;
   }
-  const edit = notes.find(n => n.id === state.editId) || {};
+  const edit = adminNotes.find(n => n.id === state.editId) || notes.find(n => n.id === state.editId) || {};
   const editPrices = validityPrices(edit);
   const editTeacher = teachers.find(t => t.id === state.editTeacherId) || {};
+  const uploadedNotes = SERVER_MODE && adminNotes.length ? adminNotes : notes;
   main.innerHTML = `
+    <h2>My uploaded notes (${uploadedNotes.length})</h2>
+    <div class="card">${uploadedNotes.length ? uploadedNotes.map(adminNoteItemHtml).join("")
+      : '<div class="empty">No notes uploaded yet. Add your first notes below.</div>'}
+      <p class="small" style="text-align:center;margin-top:10px">Version ${APP_VERSION}</p></div>
     <h2>${state.editId ? "Edit notes" : "Add new notes"}</h2>
     <div class="card">
       <label>Title *</label><input id="aTitle" value="${esc(edit.title || "")}" placeholder="e.g. Light — Reflection Notes">
@@ -1579,14 +1618,8 @@ function renderAdmin(){
       <div id="adminVerifyOut"></div>
     </div>
 
-    <h2>All notes (${notes.length})</h2>
-    <div class="card">${notes.length ? notes.map(n => `
-      <div class="admin-item"><b>${esc(n.title)}</b>${n.demo ? '<span class="badge">Demo</span>' : ""}
-        <div class="small">${esc(n.cls)} · ${esc(n.subject)} · ${esc(n.medium || "English Medium")} · ${esc(n.pages)} pages · ${hasPrice(n) ? "3 months " + money(priceForValidity(n, "3m")) + " · 6 months " + money(priceForValidity(n, "6m")) + " · 1 year " + money(priceForValidity(n, "1y")) : "Price coming soon"}</div>
-        <div class="row" style="margin-top:6px">
-          <button class="btn sec" data-action="admin-edit" data-id="${esc(n.id)}">Edit</button>
-          <button class="btn danger" data-action="admin-delete" data-id="${esc(n.id)}">Delete</button>
-        </div></div>`).join("") : '<div class="empty">No notes yet.</div>'}
+    <h2>All notes (${uploadedNotes.length})</h2>
+    <div class="card">${uploadedNotes.length ? uploadedNotes.map(adminNoteItemHtml).join("") : '<div class="empty">No notes yet.</div>'}
     </div>
 
     <h2>Move the listing to another phone</h2>
@@ -1871,7 +1904,12 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample" && note){
     if (!currentUser){ requireLogin({ view:"sample", noteId:note.id }); return; }
-    state.sampleNote = note; state.sampleIndex = 0; show("sample");
+    state.sampleNote = note; state.sampleIndex = 0; state.sampleFromAdmin = false; show("sample");
+  }
+  else if (action === "admin-sample"){
+    const adminNote = adminNotes.find(n => n.id === id) || note;
+    if (!adminOn || !adminNote){ toast("Please open Admin first"); return; }
+    state.sampleNote = adminNote; state.sampleIndex = 0; state.sampleFromAdmin = true; show("sample");
   }
   else if (action === "order" && note){
     if (!currentUser){ requireLogin({ view:"order", noteId:note.id }); return; }
@@ -1919,7 +1957,7 @@ main.addEventListener("click", e => {
     }
   }
   else if (action === "admin-logout"){
-    adminOn = false; sessionStorage.removeItem("notesApp.admin");
+    adminOn = false; sessionStorage.removeItem("notesApp.admin"); adminNotes = []; state.sampleFromAdmin = false;
     if (SERVER_MODE){ adminToken = ""; localStorage.removeItem(LS_ADMIN_TOKEN); loadServerListing().catch(() => {}); }
     show("home", false);
   }
@@ -1928,8 +1966,8 @@ main.addEventListener("click", e => {
 $("#shopName").textContent = CONFIG.shopName;
 document.title = CONFIG.shopName;
 renderHeader();
+show("home", false); // pehle turant dikhao, server list peeche se taaza hogi
 if (SERVER_MODE) initServer();
-else show("home", false);
 </script>
 </body>
 </html>
