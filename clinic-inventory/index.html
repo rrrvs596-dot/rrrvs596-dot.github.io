@@ -2248,13 +2248,14 @@ function editUsageEntry(id){
    employees' data never reach the employee phone (server strips it). */
 let STAFF_MONTH=today().slice(0,7), STAFF_EMP="";
 const staffMonthDays=m=>{const[y,mo]=m.split("-").map(Number);return new Date(y,mo,0).getDate()};
-const staffAtt=(empId,month)=>DB.attendance.filter(a=>a.employee_id===empId&&String(a.date).startsWith(month));
+const dkey=v=>String(v||"").slice(0,10); // date kabhi timestamp format me aaye to bhi din pehchano
+const staffAtt=(empId,month)=>DB.attendance.filter(a=>a.employee_id===empId&&dkey(a.date).startsWith(month));
 function staffSummary(emp,month){
   const att=staffAtt(emp.id,month);
   const present=att.filter(a=>a.status==="present").length;
   const absent=att.filter(a=>a.status==="absent").length;
   const half=att.filter(a=>a.status==="half").length;
-  const pays=DB.employee_payments.filter(p=>p.employee_id===emp.id&&String(p.payment_date).startsWith(month));
+  const pays=DB.employee_payments.filter(p=>p.employee_id===emp.id&&dkey(p.payment_date).startsWith(month));
   const salaryPaid=pays.filter(p=>p.kind==="salary").reduce((s,p)=>s+num(p.amount),0);
   const advance=pays.filter(p=>p.kind==="advance").reduce((s,p)=>s+num(p.amount),0);
   const manualDeduction=pays.filter(p=>p.kind==="deduction").reduce((s,p)=>s+num(p.amount),0);
@@ -2294,7 +2295,7 @@ function bindEmployeeAttendance(){
     try{
       let status=null,markedAt=null;
       if(DEMO){
-        const a=DB.attendance.find(x=>x.employee_id===sel.value&&x.date===today());
+        const a=DB.attendance.find(x=>x.employee_id===sel.value&&dkey(x.date)===today());
         status=a?a.status:null;markedAt=a?a.marked_at:null;
       }else{
         const r=await api("attendance_status",{employee_id:sel.value});
@@ -2312,7 +2313,7 @@ function bindEmployeeAttendance(){
     const btn=$("#att_mark");btn.disabled=true;
     try{
       if(DEMO){
-        if(!DB.attendance.find(x=>x.employee_id===sel.value&&x.date===today())){
+        if(!DB.attendance.find(x=>x.employee_id===sel.value&&dkey(x.date)===today())){
           DB.attendance.push({id:uid(),employee_id:sel.value,date:today(),status:"present",
             marked_by:"employee",marked_at:new Date().toISOString(),created_at:new Date().toISOString()});
           saveDemo();
@@ -2331,7 +2332,7 @@ function staffSectionHTML(){
   if(!STAFF_EMP||!emps.find(e=>e.id===STAFF_EMP))STAFF_EMP=emps[0]?.id||"";
   const emp=emps.find(e=>e.id===STAFF_EMP);
   const month=STAFF_MONTH,days=staffMonthDays(month);
-  const attMap={};if(emp)staffAtt(emp.id,month).forEach(a=>attMap[a.date]=a);
+  const attMap={};if(emp)staffAtt(emp.id,month).forEach(a=>attMap[dkey(a.date)]=a);
   const cal=emp?Array.from({length:days},(_,i)=>{
     const d=month+"-"+String(i+1).padStart(2,"0"),a=attMap[d];
     const cls=a?(a.status==="present"?"present":a.status==="absent"?"absent":"half"):"";
@@ -2455,9 +2456,10 @@ function bindStaffSection(){
     catch(e){toast("Could not delete: "+e.message)}
   });
   $$("[data-att-day]").forEach(b=>b.onclick=async()=>{
-    if(!emp)return;
-    const date=b.dataset.attDay;
-    const cur=DB.attendance.find(a=>a.employee_id===emp.id&&a.date===date);
+    if(!emp||b.disabled)return;
+    b.disabled=true; // tez double-tap par dusra insert na jaye
+    const date=dkey(b.dataset.attDay);
+    const cur=DB.attendance.find(a=>a.employee_id===emp.id&&dkey(a.date)===date);
     const next=!cur?"present":cur.status==="present"?"absent":cur.status==="absent"?"half":null;
     try{
       if(!cur&&next)await insert("attendance",{id:uid(),employee_id:emp.id,date,status:next,
@@ -2465,7 +2467,16 @@ function bindStaffSection(){
       else if(cur&&next)await update("attendance",cur.id,{status:next,marked_by:"owner",marked_at:new Date().toISOString()});
       else if(cur)await remove("attendance",cur.id);
       render();
-    }catch(e){toast("Could not save attendance: "+e.message)}
+    }catch(e){
+      b.disabled=false;
+      if(/duplicate|already exists|23505/i.test(e.message||"")||e.status===409){
+        // Record pehle se hai (stale list / dusri jagah se lagi haziri):
+        // fresh data lao, calendar sahi dikhao, raw database error mat dikhao.
+        try{await loadAll()}catch(_){}
+        render();
+        toast("Us din ki attendance pehle se lagi hai — list refresh kar di hai");
+      }else toast("Attendance save nahi hui, dobara try karein");
+    }
   });
 }
 
