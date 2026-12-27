@@ -37,16 +37,23 @@
   .search{position:sticky;top:0;z-index:5;width:100%;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;font-size:16px;background:#fff;outline:none;box-shadow:0 6px 18px rgba(11,29,56,.08);color:var(--ink)}
   .search:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,124,134,.16)}
   .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
-  .cat{position:relative;border:1px solid var(--line);border-radius:16px;padding:15px 6px 12px;text-align:center;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink);font-family:inherit;background:#fff;
+  .cat{position:relative;border:1px solid var(--line);border-radius:16px;padding:15px 6px 12px;text-align:center;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink);font-family:inherit;
+    background:linear-gradient(165deg,var(--tintc,#eef4f6) 0%,#ffffff 78%);
     box-shadow:0 3px 10px rgba(11,29,56,.06);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;overflow:hidden}
+  .cat::before{content:"";position:absolute;top:-26px;right:-26px;width:72px;height:72px;border-radius:50%;background:var(--c1,#0e7c86);opacity:.13}
+  .cat::after{content:"";position:absolute;bottom:-34px;left:-22px;width:64px;height:64px;border-radius:50%;background:var(--c2,#12294d);opacity:.08}
+  .cat>*{position:relative;z-index:1}
   .cat:hover{transform:translateY(-2px);border-color:#c9d8e2;box-shadow:0 8px 18px rgba(11,29,56,.10)}
   .cat:active{transform:translateY(1px) scale(.97);box-shadow:0 2px 6px rgba(11,29,56,.08)}
-  .cat-ic{display:flex;align-items:center;justify-content:center;width:46px;height:46px;margin:0 auto 9px;border-radius:13px;color:var(--teal-d);background:var(--tint);box-shadow:inset 0 0 0 1px #d3e3e8}
-  .cat-ic svg{width:25px;height:25px}
+  .cat-ic{display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto 9px;border-radius:15px;color:#fff;
+    background:linear-gradient(140deg,var(--c1,#0e7c86),var(--c2,#12294d));
+    box-shadow:0 7px 15px rgba(11,29,56,.22),inset 0 1px 0 rgba(255,255,255,.45),inset 0 -3px 6px rgba(0,0,0,.16)}
+  .cat-ic svg{width:30px;height:30px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
   .cat-name{display:block;line-height:1.25;overflow-wrap:anywhere}
   .cat .n{display:block;font-size:11.5px;color:var(--teal-d);font-weight:800;margin-top:5px}
-  .cat.soon{background:#fafbfc;color:#8a97ab;box-shadow:none}
-  .cat.soon .cat-ic{background:#f1f4f7;color:#9aa8bc;box-shadow:inset 0 0 0 1px #e6ebf0}
+  .cat.soon{color:#7c8a9f;box-shadow:none}
+  .cat.soon::before,.cat.soon::after{opacity:.05}
+  .cat.soon .cat-ic{filter:saturate(.42);opacity:.72;box-shadow:0 4px 10px rgba(11,29,56,.14),inset 0 1px 0 rgba(255,255,255,.4)}
   .cat.soon .n{color:#8a97ab;font-weight:700}
   .soon-badge{display:inline-block;background:#eef1f5;color:#71809a;font-size:10px;font-weight:800;border-radius:999px;padding:2px 8px;margin-top:5px}
   .demand{background:linear-gradient(135deg,#102a4c,#17456b);border:1px solid #102a4c;color:#fff}
@@ -104,7 +111,7 @@
   main>.card:nth-of-type(2){animation-delay:.05s}main>.card:nth-of-type(3){animation-delay:.1s}
   .sample-img{animation:sampleIn .32s ease both}
   input,select,textarea{transition:border-color .16s ease,box-shadow .16s ease}
-  @media (max-width:380px){.cats{gap:9px}.cat{font-size:13px;padding:13px 4px 11px}.cat-ic{width:42px;height:42px}header h1{font-size:22px}}
+  @media (max-width:380px){.cats{gap:9px}.cat{font-size:13px;padding:13px 4px 11px}.cat-ic{width:46px;height:46px}.cat-ic svg{width:27px;height:27px}header h1{font-size:22px}}
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation:none !important;transition:none !important}
   }
@@ -159,28 +166,114 @@ const GROUPS = [
   { name: "Quick Revision", items: ["Formula Sheets","One-liner GK","Current Affairs","Previous Year Papers"].map(n => ({ name: n })) }
 ];
 
-/* One navy/teal family for every group + vector icon (cosmetic) */
-const GROUP_STYLE = [
-  ["#0e7c86","#12294d"], ["#0e7c86","#12294d"], ["#0e7c86","#12294d"],
-  ["#0e7c86","#12294d"], ["#0e7c86","#12294d"], ["#0e7c86","#12294d"],
-  ["#0e7c86","#12294d"], ["#0e7c86","#12294d"], ["#0e7c86","#12294d"],
-  ["#0e7c86","#12294d"]
-];
-const GROUP_ICON = [
-  '<path d="M22 9 12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M22 9v5"/>',
-  '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/><path d="m9.5 9 2 2 3.5-3.5"/>',
-  '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
-  '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
-  '<path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10"/><path d="m2 10 10-7 10 7z"/>',
-  '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a1 1 0 0 0-1 1c0 2.2 1.8 4 4 4M17 6h3a1 1 0 0 1 1 1c0 2.2-1.8 4-4 4"/>',
-  '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-  '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
-  '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  '<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/>'
-];
-function groupIcon(gi){
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-    + GROUP_ICON[gi % GROUP_ICON.length] + '</svg>';
+/* Colourful relevant graphic icon for every category block (inline SVG,
+   no external image/library). [tile colour 1, tile colour 2, card tint, art] */
+const W = "#ffffff", Y = "#ffe08a";
+const ICON_ART = {
+  blocks:'<rect x="3" y="13" width="8" height="8" rx="1.6" fill="'+W+'"/><rect x="13" y="13" width="8" height="8" rx="1.6" fill="'+Y+'"/><rect x="8" y="3" width="8" height="8" rx="1.6" fill="'+W+'" opacity=".85"/><path d="M7 15.5v3M17 15.5v3M12 5.5v3" stroke="#12294d" stroke-width="1.6" stroke-linecap="round"/>',
+  abc:'<path d="M5 19 9 5l4 14M6.6 14h4.8" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="8" r="3.2" fill="'+Y+'"/><path d="M15.5 19c1.6-2.6 3.4-2.6 5 0" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+  pencil:'<path d="M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4.2 1.2L5 15Z" fill="'+W+'"/><path d="m13.5 6.5 3 3" stroke="#12294d" stroke-width="1.7"/><path d="M4 21h16" stroke="'+Y+'" stroke-width="2.2" stroke-linecap="round"/>',
+  ruler:'<rect x="2.5" y="9" width="19" height="6.5" rx="1.4" fill="'+W+'" transform="rotate(-18 12 12)"/><path d="M7 8.2v2.6M11 7v2.6M15 5.8v2.6" stroke="#12294d" stroke-width="1.5" stroke-linecap="round"/>',
+  book:'<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7Z" fill="'+W+'"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19v3.5H6.5A1.5 1.5 0 0 1 5 19Z" fill="'+Y+'"/><path d="M9 7h6M9 10.5h4" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  notebook:'<rect x="6" y="3" width="13" height="18" rx="2" fill="'+W+'"/><path d="M6 7H4.5M6 12H4.5M6 17H4.5" stroke="'+Y+'" stroke-width="2.2" stroke-linecap="round"/><path d="M10 8h5M10 12h5M10 16h3" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  calc:'<rect x="5" y="3" width="14" height="18" rx="2.2" fill="'+W+'"/><rect x="8" y="6" width="8" height="3.6" rx="1" fill="'+Y+'"/><circle cx="8.6" cy="13" r="1.15" fill="#12294d"/><circle cx="12" cy="13" r="1.15" fill="#12294d"/><circle cx="15.4" cy="13" r="1.15" fill="#12294d"/><circle cx="8.6" cy="16.8" r="1.15" fill="#12294d"/><circle cx="12" cy="16.8" r="1.15" fill="#12294d"/><circle cx="15.4" cy="16.8" r="1.15" fill="#e11d48"/>',
+  globe:'<circle cx="12" cy="12" r="8.6" fill="'+W+'"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z" stroke="#0e7c86" stroke-width="1.6" fill="none"/><path d="M6 6.5c1.8 1 3.8 1.5 6 1.5s4.2-.5 6-1.5M6 17.5c1.8-1 3.8-1.5 6-1.5s4.2.5 6 1.5" stroke="#0e7c86" stroke-width="1.4" fill="none"/>',
+  microscope:'<path d="M10 3h4l-1 7h-2Z" fill="'+W+'"/><path d="M12 10v3.2a4.5 4.5 0 0 0 4.5 4.5H19" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M5 21h14" stroke="'+Y+'" stroke-width="2.4" stroke-linecap="round"/><path d="M8.5 17.5h7" stroke="'+W+'" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="6.5" r="1.1" fill="#12294d"/>',
+  flask:'<path d="M10 3h4M11 3v5.2L5.8 18a2 2 0 0 0 1.8 3h8.8a2 2 0 0 0 1.8-3L13 8.2V3" stroke="'+W+'" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.2 14.5h7.6l1.7 3.4a1.4 1.4 0 0 1-1.2 2.1H7.7a1.4 1.4 0 0 1-1.2-2.1Z" fill="'+Y+'"/><circle cx="11" cy="17.4" r="1" fill="#12294d"/><circle cx="13.8" cy="18.6" r=".8" fill="#12294d"/>',
+  atom:'<circle cx="12" cy="12" r="2" fill="'+Y+'"/><ellipse cx="12" cy="12" rx="9" ry="3.8" stroke="'+W+'" stroke-width="1.8" fill="none"/><ellipse cx="12" cy="12" rx="9" ry="3.8" stroke="'+W+'" stroke-width="1.8" fill="none" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.8" stroke="'+W+'" stroke-width="1.8" fill="none" transform="rotate(120 12 12)"/>',
+  cap:'<path d="m12 4 10 4.5L12 13 2 8.5Z" fill="'+W+'"/><path d="M6.5 10.8V16c0 1.8 2.5 3.2 5.5 3.2s5.5-1.4 5.5-3.2v-5.2l-5.5 2.5Z" fill="'+Y+'"/><path d="M22 8.5V15" stroke="'+W+'" stroke-width="2.1" stroke-linecap="round"/><circle cx="22" cy="17" r="1.4" fill="'+Y+'"/>',
+  medal:'<circle cx="12" cy="9" r="5.6" fill="'+Y+'"/><path d="m9.4 9 1.9 1.9 3.4-3.6" stroke="#92400e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="m8.6 13.6-1.8 7 5.2-3 5.2 3-1.8-7" fill="'+W+'"/>',
+  cert:'<rect x="3" y="4.5" width="18" height="13" rx="1.8" fill="'+W+'"/><path d="M6.5 8.5h8M6.5 12h6" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/><circle cx="16.8" cy="13.8" r="2.7" fill="#e11d48"/><path d="m15.6 16-1 4 2.2-1.4L19 20l-1-4" fill="'+Y+'"/>',
+  leaf:'<path d="M5 19C5 10 11 4.5 20 4c.5 9-5 15-14 15" fill="'+W+'"/><path d="M5 19C8 14 12 9.5 17 6.5" stroke="#15803d" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M5 19c-1 1-1.4 1.8-1.6 2.6" stroke="'+Y+'" stroke-width="2" stroke-linecap="round"/>',
+  dna:'<path d="M8 3c0 6 8 6 8 9s-8 3-8 9M16 3c0 6-8 6-8 9s8 3 8 9" stroke="'+W+'" stroke-width="2.1" fill="none" stroke-linecap="round"/><path d="M8.8 6h6.4M8.8 18h6.4M10 9.2h4M10 14.8h4" stroke="'+Y+'" stroke-width="1.8" stroke-linecap="round"/>',
+  sigma:'<path d="M18 5H8l6 7-6 7h10" stroke="'+W+'" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="18.5" r="1.6" fill="'+Y+'"/>',
+  letters:'<path d="M4 18 7.5 6l3.5 12M5.4 14h4.2" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 18V6h3.2a2.8 2.8 0 0 1 0 5.6H14M17 11.6 20 18" stroke="'+Y+'" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  bulb:'<path d="M12 3a6.4 6.4 0 0 0-3.7 11.6c.6.5 1 1.3 1 2.4h5.4c0-1.1.4-1.9 1-2.4A6.4 6.4 0 0 0 12 3Z" fill="'+Y+'"/><path d="M9.5 20h5M10.5 22.4h3" stroke="'+W+'" stroke-width="2.1" stroke-linecap="round"/>',
+  tube:'<path d="M9 3h6M10.5 3v13.5a3 3 0 0 0 3 3 3 3 0 0 0 3-3V3" stroke="'+W+'" stroke-width="2.1" fill="none" stroke-linecap="round"/><path d="M10.5 12h6v4.5a3 3 0 0 1-3 3 3 3 0 0 1-3-3Z" fill="#f472b6"/><circle cx="12.4" cy="15.4" r=".9" fill="'+W+'"/><circle cx="14.6" cy="17.4" r=".7" fill="'+W+'"/>',
+  steth:'<path d="M6 3v5a4 4 0 0 0 8 0V3" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="6" cy="3.4" r="1.7" fill="'+Y+'"/><circle cx="14" cy="3.4" r="1.7" fill="'+Y+'"/><path d="M10 12v3.2a4.8 4.8 0 0 0 9.6 0V14" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="19.6" cy="11.6" r="2.3" fill="'+Y+'"/>',
+  gear:'<path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z" fill="'+Y+'"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="'+W+'" stroke-width="2.5" stroke-linecap="round"/>',
+  cross:'<path d="M9.5 3.5h5V9h5.5v5h-5.5v6.5h-5V14H4V9h5.5Z" fill="'+W+'"/><path d="M12 7v10M7.5 11.5h9" stroke="#e11d48" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>',
+  mortar:'<path d="M4 11h16a8 8 0 0 1-16 0Z" fill="'+W+'"/><path d="M7 21h10" stroke="'+Y+'" stroke-width="2.4" stroke-linecap="round"/><path d="m14.5 10.5 5-6.2a1.9 1.9 0 0 1 2.9 2.3l-5 6.2Z" fill="'+Y+'"/>',
+  pulse:'<path d="M3 12h4.5l2-5 3.5 10 2.2-5H21" stroke="'+W+'" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="5" r="2" fill="'+Y+'"/>',
+  wheat:'<path d="M12 22V9" stroke="'+Y+'" stroke-width="2.2" stroke-linecap="round"/><path d="M12 9C12 5.8 9.8 3.6 6.6 3.4c.2 3.2 2.2 5.4 5.4 5.6ZM12 9c0-3.2 2.2-5.4 5.4-5.6-.2 3.2-2.2 5.4-5.4 5.6ZM12 14.5c0-3-2-5-5-5.2.2 3 2 5 5 5.2ZM12 14.5c0-3 2-5 5-5.2-.2 3-2 5-5 5.2Z" fill="'+W+'"/>',
+  wrench:'<path d="M20.6 6.4a5.4 5.4 0 0 1-7 5L5 20a2.1 2.1 0 0 1-3-3l8.6-8.6a5.4 5.4 0 0 1 5-7l-2.9 2.9.6 2.8 2.8.6Z" fill="'+W+'"/>',
+  scales:'<path d="M12 4v15M7 21h10M12 6H5m7 0h7" stroke="'+W+'" stroke-width="2.1" stroke-linecap="round"/><path d="m5 6-2.6 6a3.4 3.4 0 0 0 5.2 0Z" fill="'+Y+'"/><path d="m19 6-2.6 6a3.4 3.4 0 0 0 5.2 0Z" fill="'+Y+'"/><circle cx="12" cy="4" r="1.7" fill="'+Y+'"/>',
+  landmark:'<path d="m3 9.5 9-6 9 6Z" fill="'+W+'"/><path d="M5.5 12v6M10 12v6M14 12v6M18.5 12v6" stroke="'+W+'" stroke-width="2.3" stroke-linecap="round"/><path d="M3 20.5h18" stroke="'+Y+'" stroke-width="2.4" stroke-linecap="round"/>',
+  shield:'<path d="M12 3l7.5 2.6v6c0 4.7-3.2 7.9-7.5 9.4C7.7 19.5 4.5 16.3 4.5 11.6v-6Z" fill="'+W+'"/><path d="m8.8 11.8 2.2 2.2 4.2-4.4" stroke="#1d4ed8" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  star:'<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.6l6.1-.8Z" fill="'+Y+'"/>',
+  target:'<circle cx="12" cy="12" r="8.6" fill="'+W+'"/><circle cx="12" cy="12" r="5.4" fill="#e11d48"/><circle cx="12" cy="12" r="2.3" fill="'+W+'"/>',
+  trophy:'<path d="M7 4h10v5a5 5 0 0 1-10 0Z" fill="'+Y+'"/><path d="M7 6H4.2a.8.8 0 0 0-.8.8C3.4 9.4 5 11 7.4 11M17 6h2.8a.8.8 0 0 1 .8.8c0 2.6-1.6 4.2-4 4.2" stroke="'+W+'" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M12 14v3.4M8.5 21h7M10 17.4h4l.7 3.6H9.3Z" fill="'+W+'"/>',
+  coin:'<circle cx="12" cy="12" r="8.8" fill="'+Y+'"/><circle cx="12" cy="12" r="6.7" fill="none" stroke="#92400e" stroke-width="1.4" stroke-dasharray="2.4 2.2"/><text x="12" y="16.6" text-anchor="middle" font-family="Arial" font-size="11" font-weight="bold" fill="#92400e">₹</text>',
+  train:'<rect x="5" y="3.5" width="14" height="13" rx="3" fill="'+W+'"/><path d="M5 11h14" stroke="#12294d" stroke-width="1.7"/><circle cx="9" cy="14" r="1.3" fill="#e11d48"/><circle cx="15" cy="14" r="1.3" fill="#e11d48"/><path d="m8 19.5-2.2 2M16 19.5l2.2 2M7.5 21.5h9" stroke="'+Y+'" stroke-width="2.1" stroke-linecap="round"/>',
+  monitor:'<rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="'+W+'"/><path d="m9.5 8-2.6 2.7 2.6 2.7M14.5 8l2.6 2.7-2.6 2.7" stroke="#0e7c86" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 20.5h6M12 17v3.5" stroke="'+Y+'" stroke-width="2.2" stroke-linecap="round"/>',
+  code:'<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5" stroke="'+W+'" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.6 4.5-3.2 15" stroke="'+Y+'" stroke-width="2.2" stroke-linecap="round"/>',
+  bubble:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H9l-5 4.5Z" fill="'+W+'"/><circle cx="8.2" cy="9.5" r="1.3" fill="#0e7c86"/><circle cx="12" cy="9.5" r="1.3" fill="#e11d48"/><circle cx="15.8" cy="9.5" r="1.3" fill="#f59e0b"/>',
+  worksheet:'<rect x="5" y="3" width="14" height="18" rx="2" fill="'+W+'"/><path d="m8.2 8 1.3 1.3L12 6.8M8.2 13.4l1.3 1.3L12 12.2M8.2 18.2l1.3 1.3L12 17" stroke="#16a34a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 8.6h2.6M14 13.4h2.6M14 18.2h2.6" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  pen:'<path d="m14.8 5.2 4 4L9 19l-4.6 1.2L5.6 15.6Z" fill="'+W+'"/><path d="m12.8 7.2 4 4" stroke="#12294d" stroke-width="1.7"/><path d="M4 21.5c3-1.2 6-1.2 9 0s6 1.2 7.5.4" stroke="'+Y+'" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  abacus:'<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="'+W+'" stroke-width="2.1"/><path d="M4 9.3h16M4 14.7h16" stroke="'+W+'" stroke-width="1.6"/><circle cx="8" cy="9.3" r="1.9" fill="#e11d48"/><circle cx="12" cy="9.3" r="1.9" fill="'+Y+'"/><circle cx="15" cy="14.7" r="1.9" fill="#22c55e"/><circle cx="9" cy="14.7" r="1.9" fill="#38bdf8"/>',
+  formula:'<rect x="4" y="3" width="16" height="18" rx="2" fill="'+W+'"/><text x="12" y="11" text-anchor="middle" font-family="Arial" font-size="8.5" font-weight="bold" fill="#12294d">x²+y²</text><path d="M7.5 15h9M7.5 18h6" stroke="#0e7c86" stroke-width="1.8" stroke-linecap="round"/>',
+  news:'<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H18v13.5A2.5 2.5 0 0 1 15.5 20H6a2 2 0 0 1-2-2Z" fill="'+W+'"/><path d="M18 8h1.5A1.5 1.5 0 0 1 21 9.5V18a2 2 0 0 1-2 2h-3.5" fill="'+Y+'"/><rect x="6.8" y="6.8" width="5.4" height="4.4" rx=".8" fill="#38bdf8"/><path d="M13.6 7.6h2M13.6 10.4h2M6.8 14h8.8M6.8 16.8h6" stroke="#12294d" stroke-width="1.5" stroke-linecap="round"/>',
+  papers:'<rect x="7" y="5.5" width="12.5" height="15.5" rx="1.8" fill="'+Y+'" transform="rotate(7 13 13)"/><rect x="4.5" y="3.5" width="12.5" height="15.5" rx="1.8" fill="'+W+'"/><path d="M7.5 8h6.5M7.5 11.5h6.5M7.5 15h4" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  briefcase:'<rect x="3" y="7.5" width="18" height="12.5" rx="2.2" fill="'+W+'"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5" stroke="'+W+'" stroke-width="2.1" fill="none"/><path d="M3 13h18" stroke="#12294d" stroke-width="1.7"/><rect x="10.2" y="11.6" width="3.6" height="3" rx=".8" fill="'+Y+'"/>',
+  layers:'<path d="m12 3.5 9 4.7-9 4.7-9-4.7Z" fill="'+Y+'"/><path d="m3.6 12.6 8.4 4.4 8.4-4.4M3.6 16.8l8.4 4.4 8.4-4.4" stroke="'+W+'" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  bolt:'<path d="M13 2.5 4.8 13.6H11L9.6 21.5 19.2 10h-6.4Z" fill="'+Y+'"/>',
+  chart:'<path d="M4 4v16h16" stroke="'+W+'" stroke-width="2.2" fill="none" stroke-linecap="round"/><rect x="7.5" y="13" width="3" height="5" rx=".8" fill="#38bdf8"/><rect x="12" y="9.5" width="3" height="8.5" rx=".8" fill="'+Y+'"/><rect x="16.5" y="6" width="3" height="12" rx=".8" fill="#f472b6"/>',
+  idcard:'<rect x="3" y="5" width="18" height="14" rx="2.2" fill="'+W+'"/><circle cx="8.6" cy="10.6" r="2.2" fill="#38bdf8"/><path d="M5.4 16.6c.8-1.9 5.6-1.9 6.4 0" fill="#38bdf8"/><path d="M14 9.4h4.4M14 12.8h4.4M14 16h3" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  map:'<path d="m8.5 4-5 2v14l5-2 7 2 5-2V4l-5 2Z" fill="'+W+'"/><path d="M8.5 4v14M15.5 6v14" stroke="#0e7c86" stroke-width="1.7"/><path d="M12 8.2a2.3 2.3 0 0 1 2.3 2.3c0 1.7-2.3 4-2.3 4s-2.3-2.3-2.3-4A2.3 2.3 0 0 1 12 8.2Z" fill="#e11d48"/>',
+  home:'<path d="m3.5 11 8.5-7 8.5 7" stroke="'+W+'" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 9.8V20h12V9.8" fill="'+W+'"/><rect x="10.2" y="14.5" width="3.6" height="5.5" fill="#b45309"/>',
+  clipboard:'<rect x="5.5" y="4.5" width="13" height="16.5" rx="2" fill="'+W+'"/><rect x="9" y="2.8" width="6" height="3.6" rx="1.2" fill="'+Y+'"/><path d="m8.6 12 1.5 1.5 2.8-3M8.6 17l1.5 1.5 2.8-3" stroke="#16a34a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.6 12.4h1.8M14.6 17.4h1.8" stroke="#12294d" stroke-width="1.7" stroke-linecap="round"/>',
+  teacher:'<rect x="3" y="4" width="18" height="12.5" rx="1.8" fill="'+W+'"/><path d="M6.5 8h7M6.5 11.5h4.5" stroke="#0e7c86" stroke-width="1.8" stroke-linecap="round"/><path d="m15.5 13.5 4.8-4.8a1.6 1.6 0 0 1 2.3 2.3l-4.8 4.8-3 .8Z" fill="'+Y+'"/><path d="M8.5 20.5 12 16.5l3.5 4" stroke="'+W+'" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  rocket:'<path d="M12 2.8c3 2 4.6 5.4 4.6 9.4l-4.6 4.6-4.6-4.6c0-4 1.6-7.4 4.6-9.4Z" fill="'+W+'"/><circle cx="12" cy="9" r="2" fill="#38bdf8"/><path d="M7.6 13.5 4.8 18l3.8-.8M16.4 13.5l2.8 4.5-3.8-.8" fill="#f472b6"/><path d="M10.6 18.6c.4 1.4 2.4 1.4 2.8 0l-.6 2.6a1 1 0 0 1-1.6 0Z" fill="'+Y+'"/>',
+  bank:'<path d="m3 9.5 9-6 9 6Z" fill="'+W+'"/><path d="M5.5 12.5v5M10 12.5v5M14 12.5v5M18.5 12.5v5" stroke="'+W+'" stroke-width="2.3" stroke-linecap="round"/><path d="M3 20.5h18" stroke="'+Y+'" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="8" r="1.5" fill="#b45309"/>'
+};
+const CAT_ICON = {
+  "Nursery":["#f59e0b","#ef4444","#fef3e2","blocks"], "KG":["#ec4899","#8b5cf6","#fdf0f7","abc"],
+  "Class 1":["#38bdf8","#2563eb","#eaf5fe","pencil"], "Class 2":["#fb923c","#ea580c","#fff2e8","ruler"],
+  "Class 3":["#22c55e","#15803d","#eafaf0","book"], "Class 4":["#a78bfa","#7c3aed","#f2edfe","notebook"],
+  "Class 5":["#f472b6","#db2777","#fdf0f6","calc"], "Class 6":["#2dd4bf","#0e7c86","#e8f8f6","globe"],
+  "Class 7":["#60a5fa","#1d4ed8","#ebf2fe","microscope"], "Class 8":["#34d399","#047857","#e9f9f2","flask"],
+  "Class 9":["#818cf8","#4f46e5","#eef0fe","atom"], "Class 10":["#f59e0b","#b45309","#fef5e3","target"],
+  "Class 11":["#0ea5e9","#0369a1","#e9f5fc","chart"], "Class 12":["#12294d","#0e7c86","#eaf0f6","cap"],
+  "UP Board Class 10":["#f97316","#c2410c","#fff1e7","medal"], "UP Board Class 12":["#dc2626","#991b1b","#fdeeee","cert"],
+  "CBSE Class 10":["#2563eb","#1e3a8a","#eaf0fe","medal"], "CBSE Class 12":["#0891b2","#155e75","#e8f6fa","cert"],
+  "Biology":["#22c55e","#166534","#eafaf0","leaf"], "Maths":["#6366f1","#3730a3","#eef0fe","sigma"],
+  "English":["#ec4899","#9d174d","#fdf0f6","letters"], "Science":["#14b8a6","#0f766e","#e8f8f5","flask"],
+  "Physics":["#8b5cf6","#5b21b6","#f2edfe","atom"], "Chemistry":["#f43f5e","#9f1239","#fdeef1","tube"],
+  "MBBS":["#0ea5e9","#075985","#e9f5fc","steth"], "B.Tech":["#f59e0b","#92400e","#fef5e3","gear"],
+  "Nursing":["#f472b6","#be185d","#fdf0f6","cross"], "Pharmacy":["#10b981","#065f46","#e9f9f3","mortar"],
+  "Paramedical":["#06b6d4","#0e7490","#e8f8fb","pulse"], "BAMS/Ayurveda":["#84cc16","#3f6212","#f3fae6","leaf"],
+  "Agriculture":["#65a30d","#365314","#f2f9e4","wheat"], "ITI":["#64748b","#334155","#eef2f6","wrench"],
+  "Polytechnic":["#fb923c","#9a3412","#fff2e8","gear"], "Law":["#12294d","#7c2d12","#eef0f4","scales"],
+  "UPPSC PCS":["#b45309","#78350f","#fbf2e4","landmark"], "RO/ARO":["#0e7c86","#134e4a","#e8f6f7","clipboard"],
+  "UPSSSC PET":["#7c3aed","#4c1d95","#f2edfe","idcard"], "Lekhpal":["#16a34a","#14532d","#eafaf0","map"],
+  "VDO":["#65a30d","#3f6212","#f2f9e4","home"], "Junior Assistant":["#0284c7","#0c4a6e","#e9f4fb","briefcase"],
+  "UP Police Constable":["#1d4ed8","#172554","#ebf0fe","shield"], "UP Police SI":["#12294d","#b45309","#eef0f4","star"],
+  "UPTET":["#db2777","#831843","#fdf0f6","teacher"], "Super TET":["#9333ea","#581c87","#f5eefe","trophy"],
+  "TGT/PGT":["#0f766e","#134e4a","#e8f6f5","book"], "UPPCL":["#eab308","#a16207","#fdf8e1","bolt"],
+  "JEECUP Polytechnic":["#ea580c","#7c2d12","#fff1e7","wrench"],
+  "JEE":["#2563eb","#7c3aed","#eceffe","rocket"], "NEET":["#059669","#064e3b","#e8f8f2","dna"],
+  "UPSC":["#12294d","#92400e","#eef0f4","landmark"], "SSC":["#0891b2","#164e63","#e8f6fa","target"],
+  "Banking":["#16a34a","#14532d","#eafaf0","coin"], "Railway":["#dc2626","#7f1d1d","#fdeeee","train"],
+  "Defence/NDA":["#4d7c0f","#1a2e05","#f0f7e2","shield"], "CUET":["#7c3aed","#312e81","#f1eefe","cap"],
+  "GATE":["#334155","#0f172a","#edf1f6","gear"], "CAT":["#b45309","#451a03","#fbf2e4","chart"],
+  "CLAT":["#7c2d12","#431407","#f9efe9","scales"], "UGC NET":["#0e7490","#083344","#e8f6fa","cert"],
+  "CTET":["#be185d","#500724","#fdeef4","teacher"],
+  "Class 6-10 Foundation":["#14b8a6","#115e59","#e8f8f5","layers"], "Olympiad":["#f59e0b","#b45309","#fef5e3","trophy"],
+  "NTSE":["#6366f1","#312e81","#eef0fe","bulb"],
+  "Computer/CCC":["#0284c7","#0c4a6e","#e9f4fb","monitor"], "Coding":["#12294d","#0e7c86","#eaf0f6","code"],
+  "Spoken English":["#ec4899","#9d174d","#fdf0f6","bubble"], "Hindi Grammar":["#f97316","#9a3412","#fff1e7","letters"],
+  "Worksheets":["#22c55e","#15803d","#eafaf0","worksheet"], "Handwriting":["#a855f7","#6b21a8","#f6eefe","pen"],
+  "Vedic Maths":["#e11d48","#881337","#fdeef2","abacus"],
+  "Formula Sheets":["#2563eb","#1e3a8a","#eaf0fe","formula"], "One-liner GK":["#0891b2","#155e75","#e8f6fa","globe"],
+  "Current Affairs":["#dc2626","#991b1b","#fdeeee","news"], "Previous Year Papers":["#64748b","#1e293b","#eef2f6","papers"]
+};
+function catStyle(name){
+  const c = CAT_ICON[name] || ["#0e7c86","#12294d","#eef4f6","book"];
+  return "--c1:" + c[0] + ";--c2:" + c[1] + ";--tintc:" + c[2];
+}
+function catIcon(name){
+  const c = CAT_ICON[name] || ["#0e7c86","#12294d","#eef4f6","book"];
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICON_ART[c[3]] || ICON_ART.book) + '</svg>';
 }
 const CATEGORIES = GROUPS.flatMap(g => g.items.map(i => i.name));
 const DEFAULT_ACTIVE = new Set(GROUPS.flatMap(g => g.items.filter(i => i.active).map(i => i.name)));
@@ -287,17 +380,12 @@ function renderHome(){
   notes.forEach(n => counts[n.cls] = (counts[n.cls] || 0) + 1);
   main.innerHTML = `
     <input class="search" id="homeSearch" type="search" placeholder="Search notes — e.g. Class 10 Science Light" value="${esc(state.search)}">
-    <div class="card demand" style="margin-top:12px">
-      <h3>Which class notes do you need?</h3>
-      <p>Tell us if you need any specific notes — share the class, subject and chapter, and the notes will be prepared for you.</p>
-      <button class="btn primary block" data-action="goto" data-view="requirement">Request these notes</button>
-    </div>
     ${GROUPS.map((g, gi) => `
-    <h2 class="group-h" style="--c1:${GROUP_STYLE[gi][0]};--c2:${GROUP_STYLE[gi][1]}">${esc(g.name)}</h2>
-    <div class="cats" style="--c1:${GROUP_STYLE[gi][0]};--c2:${GROUP_STYLE[gi][1]}">
+    <h2 class="group-h">${esc(g.name)}</h2>
+    <div class="cats">
       ${g.items.map(i => {
         const active = isActive(i.name);
-        return `<button class="cat${active ? "" : " soon"}" data-action="category" data-cls="${esc(i.name)}"><span class="cat-ic">${groupIcon(gi)}</span><span class="cat-name">${esc(i.name)}</span>`
+        return `<button class="cat${active ? "" : " soon"}" style="${catStyle(i.name)}" data-action="category" data-cls="${esc(i.name)}"><span class="cat-ic">${catIcon(i.name)}</span><span class="cat-name">${esc(i.name)}</span>`
           + (active
               ? `<span class="n">${counts[i.name] || 0} notes</span>`
               : `<span class="n">Coming Soon</span>`)
@@ -305,7 +393,12 @@ function renderHome(){
       }).join("")}
     </div>`).join("")}
     <h2>Latest notes</h2>
-    ${latest.length ? latest.map(noteCard).join("") : '<div class="card empty">No notes yet.</div>'}`;
+    ${latest.length ? latest.map(noteCard).join("") : '<div class="card empty">No notes yet.</div>'}
+    <div class="card demand" style="margin-top:20px">
+      <h3>Which class notes do you need?</h3>
+      <p>Did not find your notes above? Tell us if you need any specific notes — share the class, subject and chapter, and the notes will be prepared for you.</p>
+      <button class="btn primary block" data-action="goto" data-view="requirement">Request these notes</button>
+    </div>`;
   $("#homeSearch").addEventListener("input", e => {
     state.search = e.target.value;
     if (state.search.trim().length >= 2) show("notes", false);
