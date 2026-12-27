@@ -153,8 +153,16 @@
   .sample-nav .btn{flex:0 0 auto;padding:9px 16px}
   .sample-nav .count{flex:1;text-align:center;font-weight:800;color:#fff}
   .sample-viewer.controls-hidden .sample-head,.sample-viewer.controls-hidden .sample-foot{display:none}
-  .sample-show-controls{display:none;position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1001;padding:10px 14px;border:1px solid rgba(255,255,255,.5);border-radius:999px;background:rgba(11,29,56,.88);color:#fff;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;touch-action:manipulation}
-  .sample-viewer.controls-hidden .sample-show-controls{display:block}
+  .sample-show-controls{display:none;position:fixed;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1001;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(11,29,56,.45);color:rgba(255,255,255,.9);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;opacity:.75;transition:opacity .4s ease}
+  .sample-viewer.controls-hidden .sample-show-controls{display:block;animation:sampleControlsFade 1.2s ease 3s forwards}
+  .sample-show-controls:active{opacity:1}
+  @keyframes sampleControlsFade{to{opacity:.22}}
+  .sample-edge{display:none;position:fixed;top:50%;transform:translateY(-50%);z-index:1001;width:34px;height:64px;border:1px solid rgba(255,255,255,.3);background:rgba(11,29,56,.35);color:rgba(255,255,255,.9);font-size:26px;line-height:1;cursor:pointer;font-family:inherit;touch-action:manipulation;opacity:.7;transition:opacity .4s ease}
+  .sample-edge-prev{left:0;border-left:0;border-radius:0 12px 12px 0}
+  .sample-edge-next{right:0;border-right:0;border-radius:12px 0 0 12px}
+  .sample-viewer.controls-hidden .sample-edge{display:block;animation:sampleControlsFade 1.2s ease 3s forwards}
+  .sample-viewer.controls-hidden .sample-edge[disabled]{display:none}
+  .sample-edge:active{opacity:1}
   .sample-fullscreen{display:block;width:100%;margin-top:7px;padding:12px;border:0;border-radius:12px;background:#0e7c86;color:#fff;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
   .sample-tools{display:flex;align-items:center;gap:6px}
   .sample-tool{flex:0 0 auto;min-width:38px;height:38px;padding:0 8px;border:1px solid rgba(255,255,255,.4);border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:14px;font-weight:700;line-height:1;cursor:pointer;font-family:inherit}
@@ -1223,12 +1231,45 @@ function renderSample(){
         </div>
         <button type="button" class="sample-fullscreen" data-action="sample-fullscreen">&#9974; Full screen</button>
       </div>
+      <button type="button" class="sample-edge sample-edge-prev" data-action="sample-prev" aria-label="Previous page" ${state.sampleIndex===0?"disabled":""}>&lsaquo;</button>
+      <button type="button" class="sample-edge sample-edge-next" data-action="sample-next" aria-label="Next page" ${state.sampleIndex===urls.length-1?"disabled":""}>&rsaquo;</button>
       <button type="button" class="sample-show-controls" data-action="sample-fullscreen">Show controls</button>
     </section>`;
   // Seedha handler bhi: global handler tak click na pahunche to bhi chale.
   main.querySelectorAll("[data-action='sample-fullscreen']").forEach(btn => {
     btn.addEventListener("click", e => { e.stopPropagation(); toggleSampleFullscreen(); });
   });
+  // Full screen me kinare ke arrow: page badle, controls hidden hi rahen.
+  main.querySelectorAll(".sample-edge").forEach(btn => {
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      state.sampleIndex += btn.classList.contains("sample-edge-next") ? 1 : -1;
+      state.sampleIndex = Math.max(0, Math.min(urls.length - 1, state.sampleIndex));
+      renderSample();
+    });
+  });
+  // Full screen me swipe left/right: next/prev page, controls hidden hi rahen.
+  const scrollBox = main.querySelector(".sample-scroll");
+  if (scrollBox){
+    let touchX = null, touchY = null;
+    scrollBox.addEventListener("touchstart", e => {
+      const t = e.changedTouches && e.changedTouches[0];
+      touchX = t ? t.clientX : null; touchY = t ? t.clientY : null;
+    }, { passive:true });
+    scrollBox.addEventListener("touchend", e => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t || touchX === null || state.sampleZoom > 1.1) { touchX = null; return; }
+      const dx = t.clientX - touchX, dy = t.clientY - (touchY || 0);
+      touchX = null;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const nextIndex = state.sampleIndex + (dx < 0 ? 1 : -1);
+      if (nextIndex < 0 || nextIndex > urls.length - 1) return;
+      state.sampleIndex = nextIndex;
+      state.sampleSwipeAt = Date.now();
+      renderSample();
+    }, { passive:true });
+  }
 }
 
 function renderOrder(){
@@ -2018,6 +2059,7 @@ main.addEventListener("click", e => {
   }
   else if (action === "sample-fullscreen"){ toggleSampleFullscreen(); }
   else if (action === "sample-page-tap"){
+    if (state.sampleSwipeAt && Date.now() - state.sampleSwipeAt < 500) return;
     if (state.sampleControlsHidden){ state.sampleControlsHidden = false; renderSample(); }
   }
   else if (action === "sample-zoom-in"){ state.sampleZoom = Math.min(3, Math.round((state.sampleZoom + 0.25) * 100) / 100); renderSample(); }
