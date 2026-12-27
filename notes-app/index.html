@@ -2039,7 +2039,7 @@ function renderAdmin(){
     if (SERVER_MODE){
       try {
         await api("admin_upsert_note", { session_token: adminToken,
-          id: state.editId || undefined, category: data.cls, class_name: data.cls,
+          id: (state.editId && adminNotes.some(n => n.id === state.editId)) ? state.editId : undefined, category: data.cls, class_name: data.cls,
           subject: data.subject, chapter: data.chapter, topic: data.topic, title: data.title,
           medium: data.medium, pages: data.pages, price3: data.validityPrices["3m"],
           price6: data.validityPrices["6m"], price12: data.validityPrices["1y"],
@@ -2273,7 +2273,14 @@ main.addEventListener("click", e => {
       toast("Teacher deleted"); renderAdmin();
     }
   }
-  else if (action === "admin-edit"){ state.editId = id; renderAdmin(); main.scrollTop = 0; }
+  else if (action === "admin-edit"){
+    // Edit form server list se hi khule: id adminNotes me na ho to pehle
+    // server se taazi list lao, phir bhi na mile to naya note banega.
+    if (SERVER_MODE && !adminNotes.some(n => n.id === id)){
+      loadAdminData().then(() => { state.editId = adminNotes.some(n => n.id === id) ? id : null; renderAdmin(); main.scrollTop = 0; })
+        .catch(() => { state.editId = null; renderAdmin(); });
+    } else { state.editId = id; renderAdmin(); main.scrollTop = 0; }
+  }
   else if (action === "admin-cancel"){ state.editId = null; renderAdmin(); }
   else if (action === "admin-delete"){
     if (confirm("Delete these notes?")){
