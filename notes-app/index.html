@@ -606,16 +606,23 @@ function load(key, fallback){
 }
 function save(key, value){ try { localStorage.setItem(key, JSON.stringify(value)); } catch(e){} }
 
-let notes = load(LS_NOTES, null);
-if (!Array.isArray(notes)) { notes = demoNotes(); }
-const removedSeeds = load("notesApp.removedSeeds.v1", []);
-realNotes().forEach(seedNote => {
-  if (!notes.some(n => n.id === seedNote.id) && !removedSeeds.includes(seedNote.id))
-    notes.push(seedNote);
-});
-notes = notes.filter(n => !(n.demo && !DEFAULT_ACTIVE.has(n.cls)));
-notes.forEach(n => { n.validityPrices = validityPrices(n); n.price = n.validityPrices["3m"]; });
-save(LS_NOTES, notes);
+/* Server mode me listing sirf server se aayegi. Local/demo/seed notes
+   yahan merge nahi honge, warna server se delete kiya note home par
+   phir dikhne lagega aur category count list se alag ho jayega.
+   Server list aane tak khali rakho; initServer use bhar dega. */
+let notes = [];
+if (!SERVER_MODE) {
+  notes = load(LS_NOTES, null);
+  if (!Array.isArray(notes)) { notes = demoNotes(); }
+  const removedSeeds = load("notesApp.removedSeeds.v1", []);
+  realNotes().forEach(seedNote => {
+    if (!notes.some(n => n.id === seedNote.id) && !removedSeeds.includes(seedNote.id))
+      notes.push(seedNote);
+  });
+  notes = notes.filter(n => !(n.demo && !DEFAULT_ACTIVE.has(n.cls)));
+  notes.forEach(n => { n.validityPrices = validityPrices(n); n.price = n.validityPrices["3m"]; });
+  save(LS_NOTES, notes);
+}
 /* Teachers for paid doubt help. Profiles are saved on this phone like
    the notes listing. The two starter profiles are clearly marked Demo;
    replace them in Admin with the real teachers before launch. */
@@ -629,10 +636,13 @@ function demoTeachers(){
       fee:999, feeUnit:"per month", photo:"", demo:true }
   ];
 }
-let teachers = load(LS_TEACHERS, null);
-if (!Array.isArray(teachers)) teachers = demoTeachers();
-teachers = teachers.filter(t => t && t.name);
-save(LS_TEACHERS, teachers);
+let teachers = [];
+if (!SERVER_MODE) {
+  teachers = load(LS_TEACHERS, null);
+  if (!Array.isArray(teachers)) teachers = demoTeachers();
+  teachers = teachers.filter(t => t && t.name);
+  save(LS_TEACHERS, teachers);
+}
 let requirements = load(LS_REQ, []);
 let orders = load(LS_ORDERS, []);
 let adminOn = sessionStorage.getItem("notesApp.admin") === "1";
@@ -1322,7 +1332,7 @@ function renderRequirement(){
     const r = collect();
     if (!valid(r)){ toast("Please enter the class, subject and a correct mobile number"); return; }
     try { await saveRequirement(r); } catch(e){ toast(e.message); return; }
-    $("#reqDone").textContent = "Requirement saved. Please also send it on WhatsApp or Telegram so we can help you faster.";
+    const reqDone = $("#reqDone"); if (reqDone) reqDone.textContent = "Requirement saved. Please also send it on WhatsApp or Telegram so we can help you faster.";
     toast("Requirement saved");
   });
   $("#reqWa").addEventListener("click", async () => {
@@ -1576,7 +1586,7 @@ function renderAdmin(){
   const edit = adminNotes.find(n => n.id === state.editId) || notes.find(n => n.id === state.editId) || {};
   const editPrices = validityPrices(edit);
   const editTeacher = teachers.find(t => t.id === state.editTeacherId) || {};
-  const uploadedNotes = SERVER_MODE && adminNotes.length ? adminNotes : notes;
+  const uploadedNotes = SERVER_MODE ? adminNotes : notes;
   main.innerHTML = `
     <h2>My uploaded notes (${uploadedNotes.length})</h2>
     <div class="card">${uploadedNotes.length ? uploadedNotes.map(adminNoteItemHtml).join("")
