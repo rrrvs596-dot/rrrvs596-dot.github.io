@@ -44,6 +44,7 @@ button.sub{width:100%;padding:13px;border:1px solid #0b5563;border-radius:12px;b
 
 <div class="warn" id="warn"></div>
 <button class="main" onclick="run()">Diagnosis list बनाओ</button>
+<button class="sub" onclick="copyPrompt()">मुफ़्त तरीका: Prompt copy करो → DeepSeek chat में paste करो</button>
 <button class="sub" onclick="demo()">Demo output देखो (बुखार + गला)</button>
 <div class="spin" id="spin">AI सोच रहा है…</div>
 <div class="card" id="outCard" style="display:none"><h2>Result</h2><div id="out"></div>
@@ -120,6 +121,7 @@ async function run(){
   }catch(e){show('गलती हुई: '+e.message+'\n\nKey सही है या नहीं और internet चालू है या नहीं, ये check करके दोबारा try करें।')}
   document.getElementById('spin').style.display='none';
 }
+function copyPrompt(){redFlags();navigator.clipboard.writeText(prompt()).then(()=>alert('Prompt copy हो गया। अब DeepSeek app/chat खोलो, नया chat शुरू करो और paste करके भेज दो। वही पूरी list मिलेगी, बिना एक रुपया खर्च किए।'))}
 function show(t){document.getElementById('outCard').style.display='block';document.getElementById('out').innerText=t;document.getElementById('outCard').scrollIntoView({behavior:'smooth'})}
 function demo(){redFlags();show(`Red flag: कोई नहीं दिखा (SpO2 सामान्य मानकर)
 
