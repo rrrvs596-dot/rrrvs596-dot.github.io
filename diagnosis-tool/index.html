@@ -37,9 +37,10 @@ button.sub{width:100%;padding:13px;border:1px solid #0b5563;border-radius:12px;b
 <label style="margin-top:12px">Examination notes<textarea id="examNotes" placeholder="गला लाल, tonsil पर सफ़ेद परत, छाती साफ़…"></textarea></label></div>
 
 <div class="card"><h2>AI setting</h2>
-<label>Gemini API key (phone में ही save होगी)<input id="key" type="password" placeholder="AIza…"></label>
-<label style="margin-top:10px">Model<select id="model"><option value="gemini-2.5-flash-lite">Gemini Flash-Lite (सस्ता)</option><option value="gemini-2.5-flash">Gemini Flash (बेहतर)</option></select></label>
-<p class="small">Key न हो तो नीचे Demo दबाकर format देख लें। Key Google AI Studio से मुफ़्त मिलती है।</p></div>
+<label>AI provider<select id="provider"><option value="deepseek">DeepSeek (सिफ़ारिश)</option><option value="gemini">Gemini</option></select></label>
+<label style="margin-top:10px">API key (phone में ही save होगी)<input id="key" type="password" placeholder="sk-…"></label>
+<label style="margin-top:10px">Model<select id="model"><option value="deepseek-flash">DeepSeek Flash (सस्ता, तेज़)</option><option value="deepseek-v4-pro">DeepSeek V4 Pro (गहरी सोच)</option><option value="gemini-2.5-flash-lite">Gemini Flash-Lite</option><option value="gemini-2.5-flash">Gemini Flash</option></select></label>
+<p class="small">DeepSeek key platform.deepseek.com से मिलती है (पहले छोटा balance डालना पड़ता है)। Gemini key Google AI Studio से मुफ़्त मिलती है।</p></div>
 
 <div class="warn" id="warn"></div>
 <button class="main" onclick="run()">Diagnosis list बनाओ</button>
@@ -56,7 +57,7 @@ function chips(id,arr){const el=document.getElementById(id);arr.forEach(s=>{cons
 chips('sym',SYM);chips('exam',EXAM);
 const $=id=>document.getElementById(id).value.trim();
 const picked=id=>[...document.querySelectorAll('#'+id+' .on')].map(b=>b.textContent).join(', ');
-document.getElementById('key').value=localStorage.getItem('geminiKey')||'';
+document.getElementById('key').value=localStorage.getItem('aiKey')||'';
 function redFlags(){
   const f=[];const spo2=parseFloat($('spo2')),temp=parseFloat($('temp')),rr=parseFloat($('rr'));
   if(spo2&&spo2<94)f.push('SpO2 '+spo2+'% — कम है');
@@ -96,15 +97,26 @@ Dose उम्र/वजन के हिसाब से सावधानी 
 async function run(){
   redFlags();
   const key=$('key');
-  if(!key){alert('पहले Gemini API key डालें, या Demo output देख लें।');return}
-  localStorage.setItem('geminiKey',key);
+  if(!key){alert('पहले API key डालें, या Demo output देख लें।');return}
+  localStorage.setItem('aiKey',key);
   document.getElementById('spin').style.display='block';
   try{
-    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+$('model')+':generateContent?key='+encodeURIComponent(key),
-      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt()}]}]})});
-    const j=await r.json();
-    if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
-    show(j.candidates[0].content.parts.map(p=>p.text).join('\n'));
+    let text;
+    if($('provider')==='deepseek'){
+      const r=await fetch('https://api.deepseek.com/chat/completions',
+        {method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+         body:JSON.stringify({model:$('model').startsWith('deepseek')?$('model'):'deepseek-flash',messages:[{role:'user',content:prompt()}]})});
+      const j=await r.json();
+      if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+      text=j.choices[0].message.content;
+    }else{
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+($('model').startsWith('gemini')?$('model'):'gemini-2.5-flash-lite')+':generateContent?key='+encodeURIComponent(key),
+        {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt()}]}]})});
+      const j=await r.json();
+      if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+      text=j.candidates[0].content.parts.map(p=>p.text).join('\n');
+    }
+    show(text);
   }catch(e){show('गलती हुई: '+e.message+'\n\nKey सही है या नहीं और internet चालू है या नहीं, ये check करके दोबारा try करें।')}
   document.getElementById('spin').style.display='none';
 }
