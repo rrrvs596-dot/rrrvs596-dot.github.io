@@ -1,0 +1,147 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnosis Assistant</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f4f7f9;color:#12212b}
+header{background:#0b5563;color:#fff;padding:16px}header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+main{max-width:760px;margin:auto;padding:14px}.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0001}
+h2{font-size:17px;margin:0 0 12px;color:#0b5563}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;color:#52616b;display:block}input,select,textarea{width:100%;padding:11px;border:1px solid #cfd8dd;border-radius:9px;font-size:16px;margin-top:4px;background:#fff}
+textarea{min-height:74px}.full{grid-column:1/-1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid #b9cdd4;background:#eef6f8;border-radius:99px;padding:8px 12px;font-size:14px;cursor:pointer}
+.chip.on{background:#0b5563;color:#fff;border-color:#0b5563}
+button.main{width:100%;padding:16px;border:0;border-radius:12px;background:#0b7a55;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+button.sub{width:100%;padding:13px;border:1px solid #0b5563;border-radius:12px;background:#fff;color:#0b5563;font-size:16px;font-weight:600;cursor:pointer;margin-top:10px}
+#out{white-space:pre-wrap;line-height:1.65;font-size:16px}.warn{background:#fff3f3;border:1px solid #f3b3b3;color:#8a1f1f;border-radius:10px;padding:12px;display:none}
+.small{font-size:12px;color:#71808a}.spin{display:none;text-align:center;padding:18px;color:#0b5563;font-weight:600}
+</style></head><body>
+<header><h1>Diagnosis Assistant</h1><p>Probable diagnosis • Differential • Confirmation test • Treatment — एक ही list में</p></header>
+<main>
+<div class="card"><h2>मरीज़</h2><div class="grid">
+<label>उम्र<input id="age" inputmode="numeric" placeholder="32"></label>
+<label>लिंग<select id="sex"><option value="">चुनें</option><option>पुरुष</option><option>महिला</option></select></label>
+<label>वजन (kg)<input id="wt" inputmode="decimal"></label>
+<label>कितने दिन से<input id="days" placeholder="2 दिन"></label>
+<label class="full">Chief complaint (मरीज़ के शब्दों में)<textarea id="cc" placeholder="बुखार आ रहा है, गले में फाँस चुभ रही है"></textarea></label>
+</div></div>
+
+<div class="card"><h2>लक्षण (tick करें)</h2><div class="chips" id="sym"></div>
+<label style="margin-top:12px">और लक्षण / history<textarea id="hist" placeholder="बुखार का pattern, खाँसी, नाक बहना, भूख, पेशाब, पहले की बीमारी, चल रही दवाई, allergy…"></textarea></label></div>
+
+<div class="card"><h2>Vitals</h2><div class="grid">
+<label>Temp °F<input id="temp" inputmode="decimal"></label><label>Pulse<input id="pulse" inputmode="numeric"></label>
+<label>BP<input id="bp" placeholder="120/80"></label><label>SpO2 %<input id="spo2" inputmode="numeric"></label>
+<label>Resp. rate<input id="rr" inputmode="numeric"></label><label>Blood sugar<input id="sugar" inputmode="numeric"></label>
+</div></div>
+
+<div class="card"><h2>Examination</h2><div class="chips" id="exam"></div>
+<label style="margin-top:12px">Examination notes<textarea id="examNotes" placeholder="गला लाल, tonsil पर सफ़ेद परत, छाती साफ़…"></textarea></label></div>
+
+<div class="card"><h2>AI setting</h2>
+<label>Gemini API key (phone में ही save होगी)<input id="key" type="password" placeholder="AIza…"></label>
+<label style="margin-top:10px">Model<select id="model"><option value="gemini-2.5-flash-lite">Gemini Flash-Lite (सस्ता)</option><option value="gemini-2.5-flash">Gemini Flash (बेहतर)</option></select></label>
+<p class="small">Key न हो तो नीचे Demo दबाकर format देख लें। Key Google AI Studio से मुफ़्त मिलती है।</p></div>
+
+<div class="warn" id="warn"></div>
+<button class="main" onclick="run()">Diagnosis list बनाओ</button>
+<button class="sub" onclick="demo()">Demo output देखो (बुखार + गला)</button>
+<div class="spin" id="spin">AI सोच रहा है…</div>
+<div class="card" id="outCard" style="display:none"><h2>Result</h2><div id="out"></div>
+<button class="sub" onclick="navigator.clipboard.writeText(document.getElementById('out').innerText)">Copy करो</button></div>
+<p class="small">ये tool निर्णय में मदद के लिए है। अंतिम diagnosis और treatment चिकित्सक का रहेगा।</p>
+</main>
+<script>
+const SYM=["बुखार","ठंड लगना","खाँसी","गले में दर्द/चुभन","नाक बहना","सिर दर्द","बदन दर्द","साँस फूलना","छाती दर्द","पेट दर्द","उल्टी","दस्त","कमज़ोरी","भूख कम","पेशाब में जलन","चक्कर","दाने/रैश","जोड़ों में दर्द"];
+const EXAM=["गला लाल","Tonsil बड़े","Tonsil पर सफ़ेद परत","गर्दन की गाँठ","छाती में आवाज़","छाती साफ़","पेट दबाने पर दर्द","पीलापन","सूजन","गर्दन अकड़ी"];
+function chips(id,arr){const el=document.getElementById(id);arr.forEach(s=>{const b=document.createElement('button');b.className='chip';b.textContent=s;b.onclick=()=>b.classList.toggle('on');el.appendChild(b)})}
+chips('sym',SYM);chips('exam',EXAM);
+const $=id=>document.getElementById(id).value.trim();
+const picked=id=>[...document.querySelectorAll('#'+id+' .on')].map(b=>b.textContent).join(', ');
+document.getElementById('key').value=localStorage.getItem('geminiKey')||'';
+function redFlags(){
+  const f=[];const spo2=parseFloat($('spo2')),temp=parseFloat($('temp')),rr=parseFloat($('rr'));
+  if(spo2&&spo2<94)f.push('SpO2 '+spo2+'% — कम है');
+  if(temp&&temp>=104)f.push('Temp '+temp+'°F — बहुत तेज़ बुखार');
+  if(rr&&rr>=30)f.push('Resp. rate '+rr+' — तेज़ साँस');
+  const s=picked('sym')+picked('exam');
+  if(s.includes('साँस फूलना'))f.push('साँस फूलना');
+  if(s.includes('छाती दर्द'))f.push('छाती दर्द');
+  if(s.includes('गर्दन अकड़ी'))f.push('गर्दन अकड़ी');
+  const w=document.getElementById('warn');
+  if(f.length){w.style.display='block';w.innerHTML='<b>⚠ Red flags:</b> '+f.join(' • ')+'<br>पहले इन्हें संभालें, ज़रूरत हो तो तुरंत refer करें।'}
+  else w.style.display='none';
+  return f;
+}
+function prompt(){
+return `आप एक अनुभवी चिकित्सक के clinical decision-support सहायक हैं। नीचे दिए case पर हिंदी (देवनागरी) में जवाब दें।
+
+मरीज़: उम्र ${$('age')||'—'}, लिंग ${$('sex')||'—'}, वजन ${$('wt')||'—'} kg, अवधि ${$('days')||'—'}
+Chief complaint: ${$('cc')||'—'}
+लक्षण: ${picked('sym')||'—'}
+History: ${$('hist')||'—'}
+Vitals: Temp ${$('temp')||'—'}°F, Pulse ${$('pulse')||'—'}, BP ${$('bp')||'—'}, SpO2 ${$('spo2')||'—'}%, RR ${$('rr')||'—'}, Sugar ${$('sugar')||'—'}
+Examination: ${picked('exam')||'—'} ${$('examNotes')}
+
+जवाब ठीक इस frame में दें:
+1) सबसे ऊपर Red flags (अगर हों), वरना "Red flag: कोई नहीं दिखा"।
+2) Differential diagnosis की पूरी list, सबसे probable से सबसे कम probable तक। हर diagnosis के आगे अनिवार्य रूप से ये चारों बातें लिखें:
+   • पक्ष में लक्षण: इस case के कौन-से लक्षण इसे support करते हैं
+   • खिलाफ बात: कौन-सी बात इसके खिलाफ जाती है
+   • Confirmation: इसे confirm करने के लिए कौन-सा test/जाँच करें (सबसे सस्ता और उपलब्ध पहले)
+   • अगर positive आए तो treatment: दवा का नाम, सामान्य dose range, अवधि; अगर negative आए तो अगला कदम
+   "Test करवाकर बताओ, फिर दवा बताएंगे" जैसा अधूरा जवाब बिल्कुल न दें — पूरी list एक साथ दें।
+3) Most probable diagnosis का पूरा treatment phase: दवा, dose, अवधि, supportive care, मरीज़ को समझाने की बात, follow-up कब, और refer कब करें।
+4) कौन-सी जानकारी अभी अधूरी है जो diagnosis बदल सकती है — सिर्फ़ वही सवाल जो सच में ज़रूरी हों।
+Dose उम्र/वजन के हिसाब से सावधानी से दें, allergy और pregnancy की चेतावनी जहाँ लागू हो वहाँ लिखें। अंतिम निर्णय चिकित्सक का है, ये एक line अंत में लिखें।`;
+}
+async function run(){
+  redFlags();
+  const key=$('key');
+  if(!key){alert('पहले Gemini API key डालें, या Demo output देख लें।');return}
+  localStorage.setItem('geminiKey',key);
+  document.getElementById('spin').style.display='block';
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+$('model')+':generateContent?key='+encodeURIComponent(key),
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt()}]}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+    show(j.candidates[0].content.parts.map(p=>p.text).join('\n'));
+  }catch(e){show('गलती हुई: '+e.message+'\n\nKey सही है या नहीं और internet चालू है या नहीं, ये check करके दोबारा try करें।')}
+  document.getElementById('spin').style.display='none';
+}
+function show(t){document.getElementById('outCard').style.display='block';document.getElementById('out').innerText=t;document.getElementById('outCard').scrollIntoView({behavior:'smooth'})}
+function demo(){redFlags();show(`Red flag: कोई नहीं दिखा (SpO2 सामान्य मानकर)
+
+DIFFERENTIAL LIST — सबसे probable से सबसे कम तक
+
+1) Viral Pharyngitis (सबसे probable)
+• पक्ष में लक्षण: बुखार, गले में चुभन/इरिटेशन, हल्का बदन दर्द
+• खिलाफ बात: नाक बहना और खाँसी हो तो और पक्का होगा; तेज़ बुखार अकेला viral में कम होता है
+• Confirmation: कोई test ज़रूरी नहीं — clinical diagnosis; शक हो तो CBC (lymphocyte बढ़े मिलेंगे)
+• अगर यही है तो treatment: Paracetamol 500–650 mg दिन में 3–4 बार, गुनगुने पानी के गरारे, आराम, पानी ज़्यादा। Antibiotic नहीं।
+
+2) Bacterial Tonsillitis (Streptococcal)
+• पक्ष में लक्षण: तेज़ बुखार, गले में तेज़ दर्द, निगलने में तकलीफ़
+• खिलाफ बात: खाँसी/नाक बहना हो तो bacterial की संभावना घटती है
+• Confirmation: गला देखना — tonsil पर सफ़ेद परत + गर्दन की गाँठ + खाँसी न होना (Centor score); पक्का करने को throat swab / ASO बाद में
+• अगर positive आए तो treatment: Amoxicillin 500 mg दिन में 3 बार, 7–10 दिन (allergy पूछकर), साथ में Paracetamol
+
+3) Influenza / Seasonal Flu
+• पक्ष में लक्षण: अचानक तेज़ बुखार, बदन दर्द, सिर दर्द
+• खिलाफ बात: गले की चुभन मुख्य शिकायत हो तो flu पीछे रहेगा
+• Confirmation: Rapid influenza antigen test (उपलब्ध हो तो)
+• अगर positive आए तो treatment: आराम, Paracetamol, पानी; Oseltamivir सिर्फ़ high-risk मरीज़ में, 48 घंटे के अंदर
+
+4) Diphtheria (सबसे कम probable, लेकिन खतरनाक)
+• पक्ष में लक्षण: गले में दर्द, हल्का बुखार
+• खिलाफ बात: टीकाकरण हुआ हो और झिल्ली न दिखे तो संभावना बहुत कम
+• Confirmation: गले में चिपकी हुई सफ़ेद-भूरी झिल्ली दिखे तो तुरंत refer, swab culture
+• अगर शक हो तो: दवा घर पर नहीं — तुरंत अस्पताल refer करें
+
+TREATMENT PHASE (Most probable: Viral Pharyngitis)
+• Paracetamol बुखार/दर्द पर, गरारे, भाप, आराम
+• 2–3 दिन में सुधार न हो, बुखार बढ़े, निगलना मुश्किल हो या साँस में तकलीफ़ आए तो दोबारा दिखाएँ / refer करें
+
+अधूरी जानकारी: खाँसी है या नहीं, नाक बह रही है या नहीं, tonsil पर परत है या नहीं, allergy — ये चार बातें क्रम बदल सकती हैं।
+
+अंतिम निर्णय चिकित्सक का रहेगा।`)}
+</script></body></html>
