@@ -68,7 +68,7 @@ async function ask(text){
  localStorage.setItem('aiKey',key);
  $('out').innerText='सोच रहा है… 20-40 second लग सकते हैं।';
  try{
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(key),
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key='+encodeURIComponent(key),
    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text}]}]})});
   const j=await r.json();
   if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
