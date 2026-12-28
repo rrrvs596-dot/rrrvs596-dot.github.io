@@ -1252,14 +1252,36 @@ function buildOpdMedRow(rowsEl,preset={}){
       <div><label>Dose</label><select class="o_dose"><option value="">—</option>${Object.keys(DOSE_PER_DAY).map(d=>`<option>${d}</option>`).join("")}</select></div>
       <div><label>Days</label><input class="o_days" type="number" step="any" min="0"></div>
       <div><label>Quantity</label><input class="o_qty" type="number" step="any" min="0"></div>
+    </div>
+    <div class="o_mlwrap hidden" style="margin-top:8px">
+      <label>Dose kitne ml</label>
+      <div style="display:flex;gap:8px">
+        <select class="o_mlselect" style="flex:1"></select>
+        <input class="o_ml" type="number" step="0.1" min="0" placeholder="ml manual" style="flex:1">
+      </div>
     </div>`;
   rowsEl.appendChild(row);
   const q=row.querySelector(".o_medq"),list=row.querySelector(".medlist"),
-        dose=row.querySelector(".o_dose"),days=row.querySelector(".o_days"),qty=row.querySelector(".o_qty");
+        dose=row.querySelector(".o_dose"),days=row.querySelector(".o_days"),qty=row.querySelector(".o_qty"),
+        mlWrap=row.querySelector(".o_mlwrap"),mlSel=row.querySelector(".o_mlselect"),mlIn=row.querySelector(".o_ml");
+  const syncMl=()=>{
+    const m=medById(row.dataset.mid);
+    const form=((m&&m.form)||q.value||"").toLowerCase();
+    const isDrops=form.includes("drops"),isSyrup=form.includes("syrup");
+    if(!isDrops&&!isSyrup){mlWrap.classList.add("hidden");return}
+    mlWrap.classList.remove("hidden");
+    const vals=isDrops?[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1]:[1,2,2.5,3,4,5,7.5,10,15,20,25,30];
+    mlSel.innerHTML='<option value="">Scroll karke chuno (ml)</option>'+vals.map(v=>`<option value="${v}">${v} ml</option>`).join("");
+    if(mlIn.value)mlSel.value=vals.includes(num(mlIn.value))?mlIn.value:"";
+  };
+  mlSel.onchange=()=>{if(mlSel.value)mlIn.value=mlSel.value};
+  mlIn.oninput=()=>{mlSel.value=""};
   if(preset.mid){const m=medById(preset.mid);
     q.value=preset.label||(m?m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":""):"")}
   else if(preset.label)q.value=preset.label;
-  dose.value=preset.dose||"";days.value=preset.days||"";qty.value=preset.qty??"";
+  {const dm=String(preset.dose||"").match(/^([\d.]+)\s*ml\s*(.*)$/i);
+   if(dm){mlIn.value=dm[1];dose.value=dm[2]||""}else dose.value=preset.dose||""}
+  days.value=preset.days||"";qty.value=preset.qty??"";syncMl();
   let qtyManual=preset.qty!==undefined&&preset.qty!=="";
   const autoQty=()=>{const per=DOSE_PER_DAY[dose.value],d=num(days.value);
     if(per&&d>0&&!qtyManual)qty.value=per*d};
@@ -1276,7 +1298,7 @@ function buildOpdMedRow(rowsEl,preset={}){
     list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
       const m=medById(b.dataset.mid);row.dataset.mid=m.id;
       q.value=m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":"");
-      list.classList.add("hidden");dose.focus()});
+      list.classList.add("hidden");syncMl();(mlWrap.classList.contains("hidden")?dose:mlSel).focus()});
   };
   q.oninput=()=>{row.dataset.mid="";showMatches()};
   q.onfocus=showMatches;
@@ -1288,7 +1310,8 @@ function readOpdMedRows(rowsEl){
   const picked=[];
   for(const row of rowsEl.querySelectorAll(".opdrow")){
     const mid=row.dataset.mid,qty=num(row.querySelector(".o_qty").value),
-          dose=row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
+          ml=num(row.querySelector(".o_ml").value),
+          dose=(ml>0?ml+" ml ":"")+row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
           typed=row.querySelector(".o_medq").value.trim();
     if(!mid&&!typed&&qty<=0)continue;
     if(!mid)return{error:"Tap to select the medicine from the list: "+typed};
