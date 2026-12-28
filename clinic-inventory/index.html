@@ -1270,6 +1270,7 @@ function buildOpdMedRow(rowsEl,preset={}){
     const isDrops=form.includes("drops"),isSyrup=form.includes("syrup");
     if(!isDrops&&!isSyrup){mlWrap.classList.add("hidden");return}
     mlWrap.classList.remove("hidden");
+    if(!qty.value||num(qty.value)<=0)qty.value=1;
     const vals=isDrops?[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1]:[1,2,2.5,3,4,5,7.5,10,15,20,25,30];
     mlSel.innerHTML='<option value="">Scroll karke chuno (ml)</option>'+vals.map(v=>`<option value="${v}">${v} ml</option>`).join("");
     if(mlIn.value)mlSel.value=vals.includes(num(mlIn.value))?mlIn.value:"";
