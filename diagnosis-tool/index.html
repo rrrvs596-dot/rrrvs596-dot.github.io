@@ -36,15 +36,15 @@ button.sub{width:100%;padding:13px;border:1px solid #0b5563;border-radius:12px;b
 <div class="card"><h2>Examination</h2><div class="chips" id="exam"></div>
 <label style="margin-top:12px">Examination notes<textarea id="examNotes" placeholder="गला लाल, tonsil पर सफ़ेद परत, छाती साफ़…"></textarea></label></div>
 
-<div class="card"><h2>AI setting</h2>
-<label>AI provider<select id="provider"><option value="deepseek">DeepSeek (सिफ़ारिश)</option><option value="gemini">Gemini</option></select></label>
-<label style="margin-top:10px">API key (phone में ही save होगी)<input id="key" type="password" placeholder="sk-…"></label>
-<label style="margin-top:10px">Model<select id="model"><option value="deepseek-flash">DeepSeek Flash (सस्ता, तेज़)</option><option value="deepseek-v4-pro">DeepSeek V4 Pro (गहरी सोच)</option><option value="gemini-2.5-flash-lite">Gemini Flash-Lite</option><option value="gemini-2.5-flash">Gemini Flash</option></select></label>
-<p class="small">DeepSeek key platform.deepseek.com से मिलती है (पहले छोटा balance डालना पड़ता है)। Gemini key Google AI Studio से मुफ़्त मिलती है।</p></div>
 
 <div class="warn" id="warn"></div>
+<div class="card"><h2>एक बार की setting</h2>
+<label>Gemini की मुफ़्त key डालो (phone में ही रहेगी)<input id="key" type="password" placeholder="AIza…"></label>
+<p class="hint">Key मुफ़्त है: aistudio.google.com/apikey से बनती है, पैसा नहीं लगता। एक बार डाल दो, फिर हर case सीधा यहीं जवाब देगा।</p></div>
 <button class="main" onclick="run()">Diagnosis list बनाओ</button>
-<button class="sub" onclick="copyPrompt()">मुफ़्त तरीका: Prompt copy करो → DeepSeek chat में paste करो</button>
+<button class="sub" onclick="saveCase()">Case save करो</button>
+<button class="sub" onclick="showCases()">Save किए case देखो</button>
+<button class="sub" onclick="window.print()">Result print / PDF</button>
 <button class="sub" onclick="demo()">Demo output देखो (बुखार + गला)</button>
 <div class="spin" id="spin">AI सोच रहा है…</div>
 <div class="card" id="outCard" style="display:none"><h2>Result</h2><div id="out"></div>
@@ -97,31 +97,22 @@ Dose उम्र/वजन के हिसाब से सावधानी 
 }
 async function run(){
   redFlags();
-  const key=$('key');
-  if(!key){alert('पहले API key डालें, या Demo output देख लें।');return}
+  const key=document.getElementById('key').value.trim()||localStorage.getItem('aiKey')||'';
+  if(!key){alert('पहले ऊपर Gemini की मुफ़्त key डालो।');return}
   localStorage.setItem('aiKey',key);
-  document.getElementById('spin').style.display='block';
+  show('सोच रहा है… 20-40 second लग सकते हैं।');
   try{
-    let text;
-    if($('provider')==='deepseek'){
-      const r=await fetch('https://api.deepseek.com/chat/completions',
-        {method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-         body:JSON.stringify({model:$('model').startsWith('deepseek')?$('model'):'deepseek-flash',messages:[{role:'user',content:prompt()}]})});
-      const j=await r.json();
-      if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
-      text=j.choices[0].message.content;
-    }else{
-      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+($('model').startsWith('gemini')?$('model'):'gemini-2.5-flash-lite')+':generateContent?key='+encodeURIComponent(key),
-        {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt()}]}]})});
-      const j=await r.json();
-      if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
-      text=j.candidates[0].content.parts.map(p=>p.text).join('\n');
-    }
-    show(text);
-  }catch(e){show('गलती हुई: '+e.message+'\n\nKey सही है या नहीं और internet चालू है या नहीं, ये check करके दोबारा try करें।')}
-  document.getElementById('spin').style.display='none';
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(key),
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt()}]}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+    show(j.candidates[0].content.parts.map(p=>p.text).join('
+'));
+  }catch(e){show('गलती हुई: '+e.message+'
+
+Key सही है या नहीं, ये check करके दोबारा try करें।')}
 }
-function copyPrompt(){redFlags();navigator.clipboard.writeText(prompt()).then(()=>alert('Prompt copy हो गया। अब DeepSeek app/chat खोलो, नया chat शुरू करो और paste करके भेज दो। वही पूरी list मिलेगी, बिना एक रुपया खर्च किए।'))}
+function copyPrompt(){redFlags();navigator.clipboard.writeText(prompt()).then(()=>alert('Prompt copy हो गया। अब DeepSeek खुल रहा है — वहाँ paste करके भेज दो, पूरी list मिल जाएगी।');window.open('https://chat.deepseek.com','_blank'))}
 function show(t){document.getElementById('outCard').style.display='block';document.getElementById('out').innerText=t;document.getElementById('outCard').scrollIntoView({behavior:'smooth'})}
 function demo(){redFlags();show(`Red flag: कोई नहीं दिखा (SpO2 सामान्य मानकर)
 
@@ -158,4 +149,11 @@ TREATMENT PHASE (Most probable: Viral Pharyngitis)
 अधूरी जानकारी: खाँसी है या नहीं, नाक बह रही है या नहीं, tonsil पर परत है या नहीं, allergy — ये चार बातें क्रम बदल सकती हैं।
 
 अंतिम निर्णय चिकित्सक का रहेगा।`)}
+
+function saveCase(){const c={date:new Date().toLocaleString('hi-IN'),case:prompt(),result:document.getElementById('out').innerText};
+const a=JSON.parse(localStorage.getItem('cases')||'[]');a.unshift(c);localStorage.setItem('cases',JSON.stringify(a.slice(0,100)));
+alert('Case save हो गया। कुल '+a.length+' case save हैं।')}
+function showCases(){const a=JSON.parse(localStorage.getItem('cases')||'[]');
+if(!a.length){show('अभी कोई case save नहीं है।');return}
+show(a.map((c,i)=>(i+1)+'. '+c.date+'\n'+c.result.slice(0,400)+'\n---').join('\n'))}
 </script></body></html>
