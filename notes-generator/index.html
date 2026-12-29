@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v16 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v17 · 2026-12-29</div>
 </header>
 <main>
 
@@ -98,6 +98,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <label>कौन-सा AI इस्तेमाल होगा?</label>
 <div class="radio">
 <label><input type="radio" name="provider" value="glm" checked onchange="saveSettings()"> GLM / Z.AI (मुफ़्त)</label>
+<label><input type="radio" name="provider" value="openrouter" onchange="saveSettings()"> OpenRouter (GLM 5.3 free)</label>
 <label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini (मुफ़्त)</label>
 <label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (paid, बाद में)</label>
 </div>
@@ -105,6 +106,9 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <label>Z.AI (GLM) की मुफ़्त key</label>
 <input id="zaiKey" type="password" placeholder="Z.AI key यहाँ paste करो" onchange="saveSettings()">
 <p class="hint">z.ai पर बनाई "Notes" वाली key यहाँ एक बार paste कर दो। सिर्फ़ मुफ़्त model (glm-4.7-flash) चलेगा, पैसा नहीं कटेगा।</p>
+<label>OpenRouter की मुफ़्त key</label>
+<input id="openrouterKey" type="password" placeholder="sk-or-…" onchange="saveSettings()">
+<p class="hint">openrouter.ai पर बनाई key यहाँ paste करो। सिर्फ़ मुफ़्त model (z-ai/glm-5.3:free) चलेगा, पैसा नहीं कटेगा। Free limit खत्म हो तो tool खुद GLM, फिर Gemini पर चला जाएगा।</p>
 <label>Gemini की मुफ़्त key</label>
 <input id="geminiKey" type="password" placeholder="AIza…" onchange="saveSettings()">
 <p class="hint">मुफ़्त key: aistudio.google.com/apikey — Diagnosis tool वाली key यहाँ अपने आप आ जाएगी, दोबारा डालने की ज़रूरत नहीं।</p>
@@ -187,20 +191,30 @@ function chapterInfo(){
 const PROVIDERS={
   glm:{name:'GLM (Z.AI)', keyId:'zaiKey', storage:'zaiKey',
        url:'https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/glm-proxy', model:()=>'glm-4.7-flash'},
+  openrouter:{name:'OpenRouter (GLM 5.3)', keyId:'openrouterKey', storage:'openrouterKey',
+       url:'https://openrouter.ai/api/v1/chat/completions', model:()=>'z-ai/glm-5.3:free',
+       extraHeaders:{'HTTP-Referer':'https://rrrvs596-dot.github.io/notes-generator/','X-Title':'S.Raj Solutions Notes Generator'}},
   gemini:{name:'Gemini', keyId:'geminiKey', storage:'aiKey'},
   deepseek:{name:'DeepSeek', keyId:'deepseekKey', storage:'deepseekKey',
        url:'https://api.deepseek.com/chat/completions', model:()=>$('deepseekModel').value}
 };
-const FALLBACK_ORDER=['glm','gemini','deepseek'];
+/* fallback chain per selected provider (only providers with keys are used) */
+const FALLBACKS={
+  glm:['gemini','deepseek'],
+  openrouter:['glm','gemini','deepseek'],
+  gemini:['glm','deepseek'],
+  deepseek:['glm','gemini']
+};
 function cleanKey(v){ return (v||'').replace(/\s+/g,''); }
 function keyOf(p){ return cleanKey($(PROVIDERS[p].keyId).value); }
 function provider(){ return document.querySelector('input[name=provider]:checked').value; }
 
 /* ---------- settings: stable localStorage keys ----------
    Gemini key uses 'aiKey' — same key as Diagnosis Assistant.
-   Z.AI key uses 'zaiKey'. */
+   Z.AI key uses 'zaiKey'. OpenRouter key uses 'openrouterKey'. */
 function loadSettings(){
   if(localStorage.getItem('zaiKey')) $('zaiKey').value=localStorage.getItem('zaiKey');
+  if(localStorage.getItem('openrouterKey')) $('openrouterKey').value=localStorage.getItem('openrouterKey');
   if(localStorage.getItem('aiKey')) $('geminiKey').value=localStorage.getItem('aiKey');
   if(localStorage.getItem('deepseekKey')) $('deepseekKey').value=localStorage.getItem('deepseekKey');
   if(localStorage.getItem('deepseekModel')) $('deepseekModel').value=localStorage.getItem('deepseekModel');
@@ -208,8 +222,9 @@ function loadSettings(){
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
 }
 function saveSettings(){
-  ['zaiKey','geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
+  ['zaiKey','openrouterKey','geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
   if($('zaiKey').value) localStorage.setItem('zaiKey',$('zaiKey').value);
+  if($('openrouterKey').value) localStorage.setItem('openrouterKey',$('openrouterKey').value);
   if($('geminiKey').value) localStorage.setItem('aiKey',$('geminiKey').value);
   if($('deepseekKey').value) localStorage.setItem('deepseekKey',$('deepseekKey').value);
   localStorage.setItem('deepseekModel',$('deepseekModel').value);
@@ -399,7 +414,7 @@ async function generate(mode){
     window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
     return;
   }
-  const order=[chosen].concat(FALLBACK_ORDER.filter(p=>p!==chosen));
+  const order=[chosen].concat((FALLBACKS[chosen]||[]).filter(p=>p!==chosen));
   const usable=order.filter(p=>keyOf(p).length>=10);
   if(mode==='pass1'){ currentText=''; currentId=null; currentTitle=titleText(); $('out').innerText=''; }
   baseText=currentText;
@@ -588,21 +603,32 @@ async function streamGemini(key,msgs){
     parts.forEach(p=>{ if(p.text) appendChunk(p.text); });
   });
 }
-/* GLM (Z.AI) and DeepSeek: OpenAI-compatible streaming */
+/* GLM (Z.AI), OpenRouter and DeepSeek: OpenAI-compatible streaming.
+   OpenRouter allows direct browser calls (CORS enabled), no proxy needed. */
 async function streamOpenAI(prov,key,msgs){
+  const headers=Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+key},
+    PROVIDERS[prov].extraHeaders||{});
   const r=await fetch(PROVIDERS[prov].url,{
     method:'POST',signal:controller.signal,
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+    headers:headers,
     body:JSON.stringify({model:PROVIDERS[prov].model(),messages:msgs,stream:true,temperature:0.4,max_tokens:16000})
   });
   if(!r.ok) throw await httpError(r);
+  let streamErr=null;
   await readSSE(r,j=>{
+    /* some providers (OpenRouter free) send an error object mid-stream */
+    if(j.error){ streamErr=j.error; return; }
     const c=j.choices&&j.choices[0];
     if(!c) return;
     if(c.finish_reason) lastFinish=c.finish_reason;
     const t=c.delta&&c.delta.content;
     if(t) appendChunk(t);
   });
+  if(streamErr && streamedThisRun===0){
+    const e=new Error((streamErr.message||'provider error').toString().slice(0,300));
+    e.status=parseInt(streamErr.code,10)||429;
+    throw e;
+  }
 }
 async function httpError(r){
   let msg='', code='';
