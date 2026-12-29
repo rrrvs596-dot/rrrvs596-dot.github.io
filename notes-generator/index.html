@@ -361,6 +361,13 @@ function titleText(){
 }
 
 
+function renderOut(){
+  let t=currentText.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  t=t.replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h2>$1</h2>');
+  t=t.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^---$/gm,'<hr>');
+  t=t.replace(/\n/g,'<br>');
+  $('out').innerHTML=t;
+}
 /* ---------- completeness + repetition guards (v15) ---------- */
 let repetitionDetected=false;
 function missingPass1Sections(text){
@@ -425,7 +432,7 @@ function stripIncompleteTail(origBase,state){
   }else{
     currentText=currentText.replace(/\s+$/,'')+'\n\n';
   }
-  $('out').innerText=currentText;
+  renderOut();
 }
 async function streamWithFallback(firstProv,msgs){
   const order=[firstProv].concat((FALLBACKS[firstProv]||[]).filter(x=>x!==firstProv))
@@ -440,7 +447,7 @@ async function streamWithFallback(firstProv,msgs){
       if(wordCount(currentText.slice(before.length))>=20) return prov;
       const emptyErr=new Error('empty output'); emptyErr.status=0; throw emptyErr;
     }catch(e){
-      currentText=before; $('out').innerText=currentText;
+      currentText=before; renderOut();
       if(e.name==='AbortError' && !repetitionDetected) throw e;
       repetitionDetected=false;
       lastErr=e; /* try next provider */
@@ -472,13 +479,13 @@ async function autoCompleteMissing(mode,prov,origBase){
      anything, until 21 questions with solutions are present. */
   pass2Incomplete=false;
   let state=pass2State(origBase);
-  for(let attempt=1; attempt<=3 && !state.done; attempt++){
+  for(let attempt=1; attempt<=6 && !state.done; attempt++){
     const nextQ=state.starts.length
       ? (state.lastIncomplete?state.last.n:state.last.n+1)
       : Math.min(21,state.sols+1);
     if(nextQ>21 && state.sols>=21) break;
     stripIncompleteTail(origBase,state);
-    setStatus('प्रश्न अधूरे रह गए थे, अपने आप आगे बना रहा हूँ ('+attempt+'/3)…');
+    setStatus('प्रश्न अधूरे रह गए थे, अपने आप आगे बना रहा हूँ ('+attempt+'/6)…');
     const prompt='The 21 questions above are incomplete: only '+state.completeCount+' complete question(s) with solution are present. Continue from Question '+nextQ+' and write ONLY Question '+nextQ+' to Question 21, so that there are exactly 21 questions in total. Do NOT repeat, rewrite or summarise any earlier question. Start directly with "'+nextQ+'." (add the group heading first only if a new group begins). EVERY question must be followed immediately by its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). Keep the same grouping order: 8 MCQ (Q1-8), 4 very short (Q9-12), 5 short (Q13-17), 3 long (Q18-20), 1 reasoning (Q21). No tags, no quality check, no metadata. Identity questions must be numerically verified at a specific angle both sides before including; recall max 2 total; long questions multi-step only; no duplicate values/patterns/triangle sides, and no repeat of Pass 1 worked examples.';
     const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()},
       {role:'assistant',content:currentText},{role:'user',content:prompt}];
@@ -541,7 +548,7 @@ async function generate(mode){
     const prov=usable[i]; lastProv=prov;
     streamedThisRun=0;
     currentText=baseText;
-    $('out').innerText=currentText;
+    renderOut();
     if(i===0){
       setStatus(mode==='pass1'?'Pass 1: notes बन रहे हैं ('+PROVIDERS[prov].name+')… text लगातार आएगा।'
                :mode==='pass2'?'Pass 2: 21 प्रश्न बन रहे हैं ('+PROVIDERS[prov].name+')…'
@@ -558,7 +565,7 @@ async function generate(mode){
         if(i===0 && emptyRetries<1){
           emptyRetries++;
           setStatus(PROVIDERS[prov].name+' से खाली जवाब आया, दोबारा try कर रहा हूँ…');
-          currentText=baseText; $('out').innerText=currentText;
+          currentText=baseText; renderOut();
           i--; continue;
         }
         throw emptyErr;
@@ -569,7 +576,7 @@ async function generate(mode){
     }catch(e){
       if(repetitionDetected){
         repetitionDetected=false;
-        currentText=baseText; $('out').innerText=currentText;
+        currentText=baseText; renderOut();
         if(repRetries<1){
           repRetries++;
           setStatus('Text दोहराने लगा था, रोककर दोबारा try कर रहा हूँ…');
@@ -609,7 +616,7 @@ async function generate(mode){
   const gotWords=wordCount(currentText.slice(baseText.length));
   currentText=baseText+(gotWords>=20?currentText.slice(baseText.length):'');
   if(gotWords>=20){
-    $('out').innerText=currentText;
+    renderOut();
     setStatus('');
     showNotice(errorHindi(lastError,lastProv)+' जितना बन चुका है वो ऊपर save है — "Continue" दबाकर वहीं से आगे बनाओ।');
     if(currentText.length>200) saveHistory();
@@ -643,7 +650,7 @@ function appendChunk(t){
     repetitionDetected=true;
     if(controller) controller.abort();
   }
-  $('out').innerText=currentText;
+  renderOut();
   setStatus('बन रहा है… अब तक '+wordCount(currentText).toLocaleString('en-IN')+' शब्द');
 }
 function finishUp(stopped,mode){
@@ -865,7 +872,7 @@ function renderHistory(){
     const open=document.createElement('button'); open.className='sub'; open.innerText='खोलो';
     open.onclick=()=>{
       currentText=item.text; currentTitle=item.title; currentId=item.id;
-      $('out').innerText=currentText;
+      renderOut();
       setStatus('Save किया chapter खुला है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। Pass 2 बाकी हो तो "Pass 2" दबाओ।');
       $('contBtn').style.display='block';
       window.scrollTo({top:0,behavior:'smooth'});
@@ -882,7 +889,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v26: server key sync (PIN) ----------
+/* ---------- v27: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -935,7 +942,7 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v26: if this browser is missing keys, pull them from the server.
+/* v27: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
   const missing=!keyOf('deepseek')||!keyOf('gemini');
