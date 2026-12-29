@@ -2,21 +2,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Notes Generator — S.Raj Solutions</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#eef4f3;color:#123}
-header{background:linear-gradient(135deg,#0b2a4a,#0b5563);color:#fff;padding:16px}
-header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.88;font-size:14px}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#f7f8fa;color:#123}
+header{background:#0b1f3a;color:#fff;padding:28px 20px 22px}
+header h1{margin:0;font-size:28px;letter-spacing:-.5px}header p{margin:4px 0 0;opacity:.88;font-size:14px}
 .ver{font-size:12px;opacity:.75;margin-top:6px}
 main{max-width:760px;margin:auto;padding:14px}
-.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
-label{display:block;font-size:14px;font-weight:600;color:#0b5563;margin:12px 0 6px}
+.card{background:#fff;border-radius:20px;padding:20px;margin-bottom:14px;box-shadow:0 8px 30px rgba(11,31,58,.08);border:1px solid #e8edf3}
+label{display:block;font-size:14px;font-weight:600;color:#5a6b80;margin:14px 0 6px}
 label:first-child{margin-top:0}
-input,select,textarea{width:100%;padding:12px;border:1px solid #b9cfcc;border-radius:10px;font-size:16px;font-family:inherit;background:#fff}
+input,select,textarea{width:100%;padding:12px;border:1px solid #dbe3ec;border-radius:12px;font-size:16px;font-family:inherit;background:#fff}
 textarea{min-height:64px;line-height:1.5}
 .row{display:flex;gap:10px}.row>div{flex:1}
 button{width:100%;padding:16px;border:0;border-radius:14px;font-size:18px;font-weight:700;margin-bottom:10px;cursor:pointer;font-family:inherit}
-.main{background:#0a7a4b;color:#fff}
+.main{background:#0b1f3a;color:#fff}
 .main:disabled{background:#9db8ad}
-.pass2{background:#0b5563;color:#fff}
+.pass2{background:#0e7c86;color:#fff}
 .pass2:disabled{background:#8fb0b5}
 .stop{background:#c0392b;color:#fff;display:none}
 .cont{background:#e67e22;color:#fff;display:none}
@@ -40,8 +40,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 </style></head><body>
 <header>
 <h1>Notes Generator</h1>
-<p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v21 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v23 · 2026-12-29</div>
 </header>
 <main>
 
@@ -57,9 +56,9 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <option value="UP Board" selected>UP Board (यूपी बोर्ड)</option><option value="CBSE">CBSE (सीबीएसई)</option>
 </select></div>
 </div>
-<label>Subject (विषय) — scroll करके चुनो</label>
+<label>Subject</label>
 <select id="subject" onchange="onSubjectChange()"></select>
-<label>Chapter (अध्याय) — scroll करके चुनो</label>
+<label>Chapter</label>
 <select id="chapter" onchange="onChapterChange()"></select>
 <div id="customWrap" style="display:none">
 <label>Chapter खुद लिखो</label>
@@ -68,60 +67,65 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <div><input id="chapName" placeholder="Chapter का नाम जैसे: Real Numbers" oninput="saveSelection()"></div>
 </div>
 </div>
-<label>Extra instruction (चाहो तो)</label>
-<textarea id="extra" placeholder="जैसे: word problems ज़्यादा रखना / सिर्फ़ board pattern पर ध्यान देना"></textarea>
+<label>Extra</label>
+<textarea id="extra" placeholder="Extra instruction"></textarea>
+<div class="btnrow" style="margin-top:10px">
+<button class="sub" onclick="document.getElementById('imgFile').click()">Image</button>
+<button class="sub" id="micBtn" onclick="toggleVoice()">Voice</button>
+</div>
+<input id="imgFile" type="file" accept="image/*" multiple style="display:none" onchange="onImages(this)">
+<div id="imgPrev"></div>
 </div>
 
-<button class="main" id="pass1Btn" onclick="generate('pass1')">Pass 1: Notes बनाओ</button>
-<button class="pass2" id="pass2Btn" onclick="generate('pass2')">Pass 2: प्रश्न बनाओ (21)</button>
-<button class="stop" id="stopBtn" onclick="stopGen()">रुको (Stop)</button>
-<button class="cont" id="contBtn" onclick="generate('continue')">आगे जारी रखो</button>
+<button class="main" id="pass1Btn" onclick="generate('pass1')">Notes बनाओ</button>
+<button class="pass2" id="pass2Btn" onclick="generate('pass2')">प्रश्न बनाओ</button>
+<button class="stop" id="stopBtn" onclick="stopGen()">Stop</button>
+<button class="cont" id="contBtn" onclick="generate('continue')">Continue</button>
 
 <div class="card">
 <h2>Notes</h2>
 <div class="notice" id="notice"></div>
-<div class="status" id="status">पहले Pass 1 दबाओ — notes बनते हुए यहाँ दिखेंगे। Pass 1 पूरा होने पर Pass 2 दबाओ, 21 प्रश्न नीचे जुड़ जाएँगे।</div>
+<div class="status" id="status"></div>
 <div id="out"></div>
 <div class="btnrow" style="margin-top:14px">
-<button class="sub" onclick="copyOut()">Copy करो</button>
+<button class="sub" onclick="copyOut()">Copy</button>
 <button class="sub" onclick="downloadMd()">Download .md</button>
 </div>
 </div>
 
 <div class="card">
-<h3>Save किए chapter</h3>
+<h3>Saved</h3>
+<select id="folderFilter" onchange="renderHistory()"><option value="">All folders</option></select>
 <div id="history"><p class="hint">अभी कोई chapter save नहीं है। Notes बनते ही अपने आप save हो जाएगा।</p></div>
 </div>
 
 <div class="card">
-<h3>Setting (एक बार की)</h3>
-<label>कौन-सा AI इस्तेमाल होगा?</label>
+<h3>Settings</h3>
+<label>AI</label>
 <div class="radio">
-<label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini (मुफ़्त)</label>
-<label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (SrotGateway)</label>
+<label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini</label>
+<label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek</label>
 </div>
-<p class="hint">एक AI की limit खत्म हो जाए तो tool खुद दूसरे AI पर चला जाएगा — बस उसकी key नीचे डली होनी चाहिए।</p>
-<label>Gemini की मुफ़्त key</label>
+<label>Gemini key</label>
 <input id="geminiKey" type="password" placeholder="AIza…" onchange="saveSettings()">
-<p class="hint">मुफ़्त key: aistudio.google.com/apikey — Diagnosis tool वाली key यहाँ अपने आप आ जाएगी, दोबारा डालने की ज़रूरत नहीं।</p>
-<label>DeepSeek (SrotGateway) key</label>
+<label>DeepSeek key</label>
 <input id="deepseekKey" type="password" placeholder="sk-…" onchange="saveSettings()">
 <label>DeepSeek model</label>
 <select id="deepseekModel" onchange="saveSettings()">
 <option value="deepseek-v4.1-flash-1214" selected>DeepSeek V4.1 Flash 1214</option>
 <option value="deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017</option>
 </select>
-<p class="hint">Key सिर्फ़ तुम्हारे phone में save रहती है और सिर्फ़ उसी AI की website को जाती है, कहीं और नहीं।</p>
-<label>PIN (keys server sync)</label>
+<label>Groq key (Voice)</label>
+<input id="groqKey" type="password" placeholder="gsk_…" onchange="saveSettings()">
+<label>PIN</label>
 <input id="syncPin" type="password" inputmode="numeric" placeholder="PIN">
 <div class="btnrow" style="margin-top:10px">
-<button class="sub" onclick="syncKeysToServer()">Keys server par save karo</button>
-<button class="sub" onclick="syncKeysFromServer()">PIN se keys lao</button>
+<button class="sub" onclick="syncKeysToServer()">Save keys</button>
+<button class="sub" onclick="syncKeysFromServer()">Load keys</button>
 </div>
 <p class="hint" id="syncStatus"></p>
 </div>
 
-<p class="hint">Notes English में बनेंगे (English में गलती कम होती है)। Check करके Hindi PDF Muse बनाएगा। Mindmap Kimi में अलग से बनेगा।</p>
 </main>
 
 <script>
@@ -216,6 +220,7 @@ function loadSettings(){
   
   if(localStorage.getItem('aiKey')) $('geminiKey').value=localStorage.getItem('aiKey');
   if(localStorage.getItem('deepseekKey')) $('deepseekKey').value=localStorage.getItem('deepseekKey');
+  if(localStorage.getItem('groqKey')) $('groqKey').value=localStorage.getItem('groqKey');
   if(localStorage.getItem('deepseekModel')) $('deepseekModel').value=localStorage.getItem('deepseekModel');
   /* v18: default provider is GLM (Z.AI). OpenRouter free was busy (429)
      repeatedly, so reset any earlier saved choice to GLM once; the user
@@ -228,9 +233,10 @@ function loadSettings(){
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
 }
 function saveSettings(){
-  ['geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
+  ['geminiKey','deepseekKey','groqKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
       if($('geminiKey').value) localStorage.setItem('aiKey',$('geminiKey').value);
   if($('deepseekKey').value) localStorage.setItem('deepseekKey',$('deepseekKey').value);
+  if($('groqKey').value) localStorage.setItem('groqKey',$('groqKey').value);
   localStorage.setItem('deepseekModel',$('deepseekModel').value);
   localStorage.setItem('notesProvider',provider());
 }
@@ -455,7 +461,7 @@ async function autoCompleteMissing(mode,prov,origBase){
       hideNotice(); /* success: clear any stale warning banner */
     }catch(e){
       if(e.name==='AbortError' && !repetitionDetected) throw e;
-      showNotice('⚠️ बाकी हिस्सा अपने आप पूरा नहीं हो पाया ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+      showNotice('⚠️ बाकी हिस्सा अपने आप पूरा नहीं हो पाया ('+errorDetail(e)+')। "Continue" दबाकर पूरा करो।');
       $('contBtn').style.display='block';
     }
     return;
@@ -480,7 +486,7 @@ async function autoCompleteMissing(mode,prov,origBase){
       await streamWithFallback(prov,msgs);
     }catch(e){
       if(e.name==='AbortError' && !repetitionDetected) throw e;
-      showNotice('⚠️ बाकी प्रश्न अपने आप पूरे नहीं हो पाए ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+      showNotice('⚠️ बाकी प्रश्न अपने आप पूरे नहीं हो पाए ('+errorDetail(e)+')। "Continue" दबाकर पूरा करो।');
       $('contBtn').style.display='block';
       pass2Incomplete=true;
       return;
@@ -492,7 +498,7 @@ async function autoCompleteMissing(mode,prov,origBase){
     hideNotice(); /* success: clear stale fallback/warning banner */
   }else{
     pass2Incomplete=true;
-    showNotice('⚠️ अभी '+state.completeCount+'/21 प्रश्न पूरे हुए हैं। "आगे जारी रखो" दबाकर बाकी पूरे करो।');
+    showNotice('⚠️ अभी '+state.completeCount+'/21 प्रश्न पूरे हुए हैं। "Continue" दबाकर बाकी पूरे करो।');
     $('contBtn').style.display='block';
   }
 }
@@ -604,7 +610,7 @@ async function generate(mode){
   if(gotWords>=20){
     $('out').innerText=currentText;
     setStatus('');
-    showNotice(errorHindi(lastError,lastProv)+' जितना बन चुका है वो ऊपर save है — "आगे जारी रखो" दबाकर वहीं से आगे बनाओ।');
+    showNotice(errorHindi(lastError,lastProv)+' जितना बन चुका है वो ऊपर save है — "Continue" दबाकर वहीं से आगे बनाओ।');
     if(currentText.length>200) saveHistory();
     $('contBtn').style.display='block';
   }else{
@@ -619,7 +625,7 @@ function setGenerating(on){
   generating=on;
   $('pass1Btn').disabled=on;
   $('pass2Btn').disabled=on;
-  $('pass1Btn').innerText=on?'बन रहा है…':'Pass 1: Notes बनाओ';
+  $('pass1Btn').innerText=on?'बन रहा है…':'Notes बनाओ';
   $('stopBtn').style.display=on?'block':'none';
 }
 function setStatus(t){ $('status').innerText=t; }
@@ -646,10 +652,10 @@ function finishUp(stopped,mode){
   if(currentText.length>200) saveHistory();
   if(!truncated) hideNotice(); /* success: no stale warning banner */
   if(truncated && currentText.length>0){
-    setStatus('अधूरा रुका है ('+wordCount(currentText).toLocaleString('en-IN')+' शब्द)। "आगे जारी रखो" दबाओ, वहीं से आगे बनेगा।');
+    setStatus('अधूरा रुका है ('+wordCount(currentText).toLocaleString('en-IN')+' शब्द)। "Continue" दबाओ, वहीं से आगे बनेगा।');
     $('contBtn').style.display='block';
   }else if(lastMode==='pass1'){
-    setStatus('Pass 1 तैयार है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। अब "Pass 2: प्रश्न बनाओ (21)" दबाओ।');
+    setStatus('Pass 1 तैयार है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। अब "प्रश्न बनाओ" दबाओ।');
     $('contBtn').style.display='none';
   }else{
     setStatus('पूरा chapter तैयार है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। Copy या Download करके Muse को भेजो, Hindi PDF बनेगी।');
@@ -689,7 +695,9 @@ async function streamGemini(key,msgs){
   const contents=[];
   msgs.forEach(m=>{
     if(m.role==='system') return;
-    contents.push({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]});
+    const parts=[{text:m.content}];
+    if(m.role==='user' && uploadedImages.length && contents.length===0) uploadedImages.forEach(im=>parts.push({inlineData:{mimeType:im.mime,data:im.data}}));
+    contents.push({role:m.role==='assistant'?'model':'user',parts:parts});
   });
   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse&key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
@@ -767,7 +775,7 @@ function errorHindi(e,prov){
   if(e&&(e.status===400||e.status===401||e.status===403)||m.includes('api key')||m.includes('invalid')||m.includes('authentication'))
     return '⚠️ '+name+' की key गलत लग रही है। Setting में key check करके दोबारा डालो। ('+(e?e.message:'')+')';
   if(e&&e.status===402||m.includes('balance')||m.includes('insufficient'))
-    return '⚠️ '+name+' account में balance खत्म है। GLM या Gemini (मुफ़्त) चुनो।\n('+name+' error: '+errorDetail(e)+')';
+    return '⚠️ '+name+' account में balance खत्म है। GLM या Gemini चुनो।\n('+name+' error: '+errorDetail(e)+')';
   if(e instanceof TypeError||m.includes('fetch')||m.includes('network'))
     return '⚠️ Internet connection में दिक्कत है। Connection check करके दोबारा try करो।\n('+name+' error: '+errorDetail(e)+')';
   return '⚠️ '+name+' error: '+errorDetail(e)+'\nदोबारा try करो। बार-बार हो तो screenshot Muse को भेजो।';
@@ -787,6 +795,42 @@ function downloadMd(){
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 
+/* image + voice */
+let uploadedImages=[];
+function onImages(inp){
+  uploadedImages=[];
+  [...inp.files].slice(0,6).forEach(f=>{
+    const r=new FileReader();
+    r.onload=()=>{ uploadedImages.push({mime:f.type,data:r.result.split(',')[1]}); $('imgPrev').innerText=uploadedImages.length+' image'; };
+    r.readAsDataURL(f);
+  });
+}
+let mediaRec=null, audioChunks=[];
+async function toggleVoice(){
+  if(mediaRec && mediaRec.state==='recording'){ mediaRec.stop(); return; }
+  const key=cleanKey($('groqKey').value);
+  if(!key){ alert('Settings me Groq key dalo'); return; }
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  mediaRec=new MediaRecorder(stream); audioChunks=[];
+  mediaRec.ondataavailable=e=>audioChunks.push(e.data);
+  mediaRec.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    $('micBtn').innerText='Voice';
+    const blob=new Blob(audioChunks,{type:mediaRec.mimeType||'audio/webm'});
+    const fd=new FormData();
+    fd.append('file',blob,'voice.webm');
+    fd.append('model','whisper-large-v3');
+    fd.append('language','hi');
+    setStatus('Voice samajh raha hai…');
+    try{
+      const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+key},body:fd});
+      const j=await r.json();
+      if(j.text){ $('extra').value=($('extra').value+' '+j.text).trim(); setStatus('Voice likh diya'); }
+      else setStatus('Voice nahi samjha');
+    }catch(e){ setStatus('Voice error'); }
+  };
+  mediaRec.start(); $('micBtn').innerText='Stop voice';
+}
 /* ---------- history ---------- */
 function getHistory(){ try{return JSON.parse(localStorage.getItem('notesHistory')||'[]');}catch(_){return[];} }
 function saveHistory(){
@@ -794,23 +838,28 @@ function saveHistory(){
   if(currentId){
     const i=a.findIndex(x=>x.id===currentId);
     if(i>=0){ a[i].text=currentText; a[i].date=new Date().toLocaleString('hi-IN'); }
-    else a.unshift({id:currentId,title:currentTitle,date:new Date().toLocaleString('hi-IN'),text:currentText});
+    else a.unshift({id:currentId,title:currentTitle,folder:'Class '+$('cls').value+' '+$('subject').value,date:new Date().toLocaleString('hi-IN'),text:currentText});
   }else{
     currentId=Date.now();
-    a.unshift({id:currentId,title:currentTitle,date:new Date().toLocaleString('hi-IN'),text:currentText});
+    a.unshift({id:currentId,title:currentTitle,folder:'Class '+$('cls').value+' '+$('subject').value,date:new Date().toLocaleString('hi-IN'),text:currentText});
   }
   try{ localStorage.setItem('notesHistory',JSON.stringify(a.slice(0,30))); }
   catch(_){ try{ localStorage.setItem('notesHistory',JSON.stringify(a.slice(0,10))); }catch(__){} }
   renderHistory();
 }
 function renderHistory(){
-  const a=getHistory(), box=$('history');
+  let a=getHistory(); const box=$('history');
+  const folders=[...new Set(a.map(x=>x.folder||'General'))];
+  const ff=$('folderFilter'); const cur=ff.value;
+  ff.innerHTML='<option value="">All folders</option>'+folders.map(f=>'<option>'+f+'</option>').join('');
+  ff.value=folders.includes(cur)?cur:'';
+  if(ff.value) a=a.filter(x=>(x.folder||'General')===ff.value);
   if(!a.length){ box.innerHTML='<p class="hint">अभी कोई chapter save नहीं है। Notes बनते ही अपने आप save हो जाएगा।</p>'; return; }
   box.innerHTML='';
   a.forEach(item=>{
     const d=document.createElement('div'); d.className='hist-item';
     const b=document.createElement('b'); b.innerText=item.title;
-    const s=document.createElement('span'); s.innerText=item.date+' · '+wordCount(item.text).toLocaleString('en-IN')+' शब्द';
+    const s=document.createElement('span'); s.innerText=(item.folder||'General')+' · '+item.date+' · '+wordCount(item.text).toLocaleString('en-IN')+' शब्द';
     const row=document.createElement('div'); row.className='btnrow';
     const open=document.createElement('button'); open.className='sub'; open.innerText='खोलो';
     open.onclick=()=>{
@@ -832,7 +881,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v21: server key sync (PIN) ----------
+/* ---------- v23: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -852,7 +901,7 @@ function syncPinValue(){
 async function syncKeysToServer(){
   saveSettings();
   const pin=syncPinValue(); if(!pin) return;
-  const keys={geminiKey:keyOf('gemini'),deepseekKey:keyOf('deepseek')};
+  const keys={geminiKey:keyOf('gemini'),deepseekKey:keyOf('deepseek'),groqKey:cleanKey($('groqKey').value)};
   Object.keys(keys).forEach(k=>{ if(!keys[k]) delete keys[k]; });
   if(!Object.keys(keys).length){ syncMsg('Pehle keys dalo, phir save karo.'); return; }
   syncMsg('Save ho raha hai…');
@@ -871,6 +920,7 @@ async function syncKeysFromServer(auto){
     const k=data.keys||{};
             if(k.geminiKey) $('geminiKey').value=k.geminiKey;
     if(k.deepseekKey) $('deepseekKey').value=k.deepseekKey;
+    if(k.groqKey) $('groqKey').value=k.groqKey;
     saveSettings();
     localStorage.setItem('notesSyncPin',pin);
     syncMsg('Keys aa gayi ✓');
@@ -884,7 +934,7 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v21: if this browser is missing keys, pull them from the server.
+/* v23: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
   const missing=!keyOf('deepseek')||!keyOf('gemini');
