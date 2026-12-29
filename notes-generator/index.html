@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v14 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v15 · 2026-12-29</div>
 </header>
 <main>
 
@@ -252,6 +252,9 @@ QUESTION QUALITY (non-negotiable, checked silently):
 11. CHAPTER BOUNDARY IN QUESTIONS: questions may use ONLY topics/formulas of this NCERT chapter. Forbidden example (Class 10 Introduction to Trigonometry): double-angle/half-angle identities (sin 2A, cos 2A, tan 2A), sum/difference formulas sin(A+B)/cos(A-B), radians, general solution, graphs of trig functions — these are Class 11 and must never appear in notes, examples or questions. Same principle every chapter: if a formula is first taught in a later class/chapter, it is out of scope here, even as a "long question".
 12. PATTERN REPEAT BAN: the same question PATTERN or TECHNIQUE may appear at most ONCE in the whole set of 21, even with different numbers/angles. (Example of the flaw: "complementary-angle ratio product/quotient equals 1" type questions appearing 3 times in one set — forbidden; use that pattern once, then choose different patterns.) Before printing, silently tag each planned question with its pattern/technique and replace every repeated pattern. Cover many different patterns across the chapter instead of repeating a favourite one.
 13. SAME TRIANGLE / SAME SETUP BAN: no two questions may use the same triangle, same side lengths, same angle set or same setup (e.g. the same 3-4-5 triangle, or the same given ratio) — in practice questions among themselves, and also versus worked examples. A worked example's expression/identity may not be reused in a practice question even with terms swapped, signs flipped or sides exchanged; that is the same question in disguise. Change the whole setup, not just the order of terms.
+14. IDENTITY VERIFY (compulsory, silent): ANY "prove the identity" question/example must be numerically verified BEFORE including: substitute one specific value (e.g. angle 30 degrees, or x=2) into BOTH sides and compute both numbers. Include it ONLY if both sides are exactly equal. If unequal, the identity is FALSE — discard it silently and choose a different, verified identity. Never print a false identity, never "correct the question" on the page, never self-correct in the solution, and never mention out-of-scope formulas (e.g. cos 2A) even while explaining. Same numeric check for any claimed equality in MCQ options.
+15. RECALL LIMIT + LONG QUESTION STANDARD: standard-value/direct-recall questions (value of sin/cos/tan of a standard angle, direct definition/formula recall) maximum 2 in the whole 21 — count them silently before printing and replace extras with apply/combine/prove/reason questions. Long questions must be genuinely multi-step: prove an identity (verified per rule 14), evaluate a combined expression, or solve a multi-condition problem. A long question that is only trivial substitution of standard values is forbidden.
+16. DUPLICATE SETUP NUMBERS: the same triangle side lengths (e.g. 3-4-5, 8-15-17, 5-12-13) may appear at most ONCE across ALL worked examples and practice questions combined. Silently list every triangle/setup used; if a side-length set repeats anywhere, change the whole setup to different numbers.
 
 SUBJECT FOCUS: Physics/Science principles, laws, derivations, units, numericals. Chemistry reactions, equations, properties, trends. Biology processes, structures, diagrams, terminology. Maths step-by-step solutions, proofs. Social Science chronology, cause-effect, maps, institutions. Hindi: sar, lekhak parichay, shabdaarth, bhaavaarth, vyaakhya, prashn-uttar, vyaakaran.
 
@@ -266,7 +269,8 @@ HARD RULES (non-negotiable, checked before approval):
 4. CHAPTER BOUNDARY STRICT: Only topics of this NCERT chapter, in notes, examples AND questions. Do not import other chapters' or later classes' formulas or methods (e.g. sum/product of roots belongs to Polynomials, not Quadratic Equations; double-angle identities cos 2A/sin 2A and sum-difference formulas belong to Class 11, not Class 10 Trigonometry). Deleted topics: silently exclude them — do not teach them and do not mention them. If unsure whether a topic belongs to this chapter, leave it out.
 5. TABLES FILLED: Tables must contain actual filled values in markdown table form, not only placeholders. Diagram/flowchart placeholders may remain as placeholders.
 6. WORD PROBLEMS: Answers must be integer/realistic; reject negative or impossible physical roots (speed, age, length, time) explicitly with the reason.
-7. NO SELF-CORRECTION TEXT: Never write thinking or self-correction text in the output (forbidden: "Wait, let's verify", "let me recheck", "hold on", "actually", crossed-out attempts). Solve silently in your head; write only the clean final solution. If a step needs checking, check it before writing, not on the page.
+7. IDENTITY VERIFY + NO FALSE IDENTITY: Before including any prove-the-identity question/example, substitute a specific value (e.g. 30 degrees) both sides silently; include only if exactly equal. Unequal = discard silently, never print, never correct-the-question or self-correct on page, never mention out-of-scope formulas (cos 2A etc.) even in solutions. Recall questions max 2 of 21; long questions multi-step prove/evaluate only, never trivial substitution; same triangle side lengths (3-4-5, 8-15-17) at most once across examples+questions combined.
+8. NO SELF-CORRECTION TEXT: Never write thinking or self-correction text in the output (forbidden: "Wait, let's verify", "let me recheck", "hold on", "actually", crossed-out attempts). Solve silently in your head; write only the clean final solution. If a step needs checking, check it before writing, not on the page.
 
 THEORY DEPTH (most important; notes are rejected if theory is thin):
 - The concept theory is the main body of Pass 1. Judge it only by explanation quality: is it simplified in easy language so a younger student understands alone? Never judge or adjust length by word numbers.
@@ -297,11 +301,11 @@ function pass1Prompt(){
   return p;
 }
 function pass2Prompt(){
-  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing. PATTERN SCAN (silent): tag each question with its pattern/technique — same pattern at most ONCE in the 21 (e.g. complementary-angle ratio = 1 type only once, not 3 times). Same triangle/side lengths/setup never twice; worked example expression never reused even with terms swapped.\n\nMCQ ACCURACY SCAN (silent, before printing): solve every MCQ; test EACH option separately; equivalent forms count as correct (tan 30 = cot 60, sin 60 = cos 30); reciprocal pairs: sec = 1/cos (not 1/sin), cosec = 1/sin. Exactly ONE option correct; if an identity/statement is true for all angles, the question is invalid — replace it. No self-correction text in solutions.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
+  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing. PATTERN SCAN (silent): tag each question with its pattern/technique — same pattern at most ONCE in the 21 (e.g. complementary-angle ratio = 1 type only once, not 3 times). Same triangle/side lengths/setup never twice; worked example expression never reused even with terms swapped.\n\nMCQ ACCURACY SCAN (silent, before printing): solve every MCQ; test EACH option separately; equivalent forms count as correct (tan 30 = cot 60, sin 60 = cos 30); reciprocal pairs: sec = 1/cos (not 1/sin), cosec = 1/sin. Exactly ONE option correct; if an identity/statement is true for all angles, the question is invalid — replace it. No self-correction text in solutions.\n\nIDENTITY VERIFY (silent): any prove-identity question must first be checked by substituting a specific angle (e.g. 30 degrees) both sides; include only if exactly equal, else discard silently. Never print a false identity, never correct-the-question/self-correct, never mention cos 2A or out-of-scope formulas even in solutions. RECALL LIMIT: standard-value recall maximum 2 of 21 (count silently, replace extras); long questions must be multi-step prove/evaluate, not trivial substitution. Same triangle sides (3-4-5, 8-15-17) at most once across worked examples + questions combined.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
 }
 function continuePrompt(){
   if(lastMode==='pass2')
-    return 'Continue the 21 questions EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete all remaining questions (total exactly 21), EVERY question with its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). No duplicate values, patterns (same technique at most once in 21), triangles/setups among questions or with worked examples (no worked-example expression reused with terms swapped); standard-value recall maximum 2 total; MCQ accuracy scan: solve each MCQ, test all four options incl. equivalent forms (tan30=cot60, sin60=cos30) and reciprocals (sec=1/cos, cosec=1/sin), exactly one correct, identity true for all angles = replace question, no self-correction text; only this chapter topics, no later-class formulas. No tags, no quality check, no metadata at the end.';
+    return 'Continue the 21 questions EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete all remaining questions (total exactly 21), EVERY question with its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). No duplicate values, patterns (same technique at most once in 21), triangles/setups among questions or with worked examples (no worked-example expression reused with terms swapped); standard-value recall maximum 2 total; MCQ accuracy scan: solve each MCQ, test all four options incl. equivalent forms (tan30=cot60, sin60=cos30) and reciprocals (sec=1/cos, cosec=1/sin), exactly one correct, identity true for all angles = replace question, no self-correction text; only this chapter topics, no later-class formulas; identity questions numerically verified at a specific angle both sides before including (unequal = discard silently, never correct-the-question, never mention cos 2A); recall max 2 of 21, long questions multi-step only; same triangle sides at most once overall. No tags, no quality check, no metadata at the end.';
   return 'Continue the notes EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete the remaining parts (concepts, worked examples, Formula Summary, tables/diagrams, Common Mistakes, Quick Revision) with the same THEORY QUALITY and SELF-STUDY STANDARD (quality judged only by simplified easy-language explanation, never word count; every concept A-D complete only when a younger student can explain it back — meaning/origin/symbols/use/wrong-use/hand-check visibly labelled, Check yourself after each concept). Refined textbook look only: no meta paragraphs, source tags, exam trend, quality check or metadata. Do not write practice questions.';
 }
 /* message list shared by all providers */
@@ -316,6 +320,51 @@ function buildMessages(mode){
 function titleText(){
   const c=chapterInfo();
   return `${$('board').value} Class ${$('cls').value} ${$('subject').value} — Chapter ${c.no}: ${c.name}`;
+}
+
+
+/* ---------- completeness + repetition guards (v15) ---------- */
+let repetitionDetected=false;
+function missingPass1Sections(text){
+  const t=(text||'').toLowerCase();
+  return ['Worked Examples','Common Mistakes','Quick Revision'].filter(h=>!t.includes(h.toLowerCase()));
+}
+function solutionCount(text){
+  const m=(text||'').match(/\bsolution\b/gi);
+  return m?m.length:0;
+}
+function repetitionIn(text){
+  if(!text||text.length<500) return false;
+  const chunk=text.slice(-80).trim();
+  if(chunk.length<60) return false;
+  let count=0, idx=0;
+  while((idx=text.indexOf(chunk,idx))>=0){ count++; idx+=chunk.length; if(count>5) return true; }
+  return false;
+}
+async function autoCompleteMissing(mode,prov,origBase){
+  let prompt='';
+  if(mode==='pass1'){
+    const missing=missingPass1Sections(currentText);
+    if(!missing.length) return;
+    prompt='The notes above are incomplete: these sections are missing: '+missing.join(', ')+'. Write ONLY the missing section(s) now, in the same style, and append them after the existing notes. Do not repeat anything already written, do not restart, do not summarise, no meta text. Common Mistakes: at least 10, each with the wrong way and the right way. Quick Revision: short bullet summary of key formulas/results. Worked Examples: at least 6, step-by-step, different setups/numbers from each other. No practice questions.';
+  }else if(mode==='pass2'){
+    const seg=currentText.slice(origBase.length);
+    if(solutionCount(seg)>=21) return;
+    prompt='The 21 questions above are incomplete: fewer than 21 solutions are present. Continue EXACTLY from where it stopped and add only what is missing so that there are exactly 21 questions in total and EVERY question has its full step-by-step solution and final answer. If an existing question has no solution, give its solution under the same number. Do not repeat questions already complete, do not restart, no tags/quality check/metadata. Identity questions must be numerically verified at a specific angle both sides before including; recall max 2 total; long questions multi-step only; no duplicate values/patterns/triangle sides.';
+  }else return;
+  setStatus('कुछ हिस्सा बाकी रह गया था, अपने आप पूरा कर रहा हूँ…');
+  const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()},
+    {role:'assistant',content:currentText},{role:'user',content:prompt}];
+  baseText=currentText; streamedThisRun=1; /* avoid pass2 separator on append */
+  try{
+    if(prov==='gemini') await streamGemini(keyOf(prov),msgs);
+    else await streamOpenAI(prov,keyOf(prov),msgs);
+  }catch(e){
+    if(e.name==='AbortError' && !repetitionDetected) throw e;
+    /* auto-complete failed: keep what we have, user can press continue */
+    showNotice('⚠️ बाकी हिस्सा अपने आप पूरा नहीं हो पाया ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+    $('contBtn').style.display='block';
+  }
 }
 
 /* ---------- generation with auto-fallback ---------- */
@@ -350,7 +399,7 @@ async function generate(mode){
   lastFinish='';
   let lastError=null, lastProv=usable[0]; const failures=[];
   let busyRetries=0; const BUSY_WAITS=[15000,30000,45000];
-  let emptyRetries=0;
+  let emptyRetries=0; let repRetries=0; repetitionDetected=false;
   for(let i=0;i<usable.length;i++){
     const prov=usable[i]; lastProv=prov;
     streamedThisRun=0;
@@ -377,9 +426,26 @@ async function generate(mode){
         }
         throw emptyErr;
       }
+      await autoCompleteMissing(mode,prov,baseText);
       finishUp(false,mode);
       return;
     }catch(e){
+      if(repetitionDetected){
+        repetitionDetected=false;
+        currentText=baseText; $('out').innerText=currentText;
+        if(repRetries<1){
+          repRetries++;
+          setStatus('Text दोहराने लगा था, रोककर दोबारा try कर रहा हूँ…');
+          i--; continue;
+        }
+        const repErr=new Error('repetition loop'); repErr.status=0;
+        failures.push({prov:prov,detail:'repetition loop (same text repeated)'});
+        if(i<usable.length-1){
+          showNotice('⚠️ '+PROVIDERS[prov].name+' का text दोहराने लगा, इसलिए अब '+PROVIDERS[usable[i+1]].name+' से बनाया जा रहा है।');
+          continue;
+        }
+        lastError=repErr; break;
+      }
       if(e.name==='AbortError'){ finishUp(true,mode); return; }
       /* selected provider overloaded (429/503): wait and retry SAME provider
          up to 3 times before falling back */
@@ -436,6 +502,10 @@ function appendChunk(t){
   }
   streamedThisRun+=t.length;
   currentText+=t;
+  if(!repetitionDetected && repetitionIn(currentText)){
+    repetitionDetected=true;
+    if(controller) controller.abort();
+  }
   $('out').innerText=currentText;
   setStatus('बन रहा है… अब तक '+wordCount(currentText).toLocaleString('en-IN')+' शब्द');
 }
