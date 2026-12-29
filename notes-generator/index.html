@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v17 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v18 · 2026-12-29</div>
 </header>
 <main>
 
@@ -200,10 +200,10 @@ const PROVIDERS={
 };
 /* fallback chain per selected provider (only providers with keys are used) */
 const FALLBACKS={
-  glm:['gemini','deepseek'],
+  glm:['openrouter','gemini','deepseek'],
   openrouter:['glm','gemini','deepseek'],
-  gemini:['glm','deepseek'],
-  deepseek:['glm','gemini']
+  gemini:['glm','openrouter','deepseek'],
+  deepseek:['glm','openrouter','gemini']
 };
 function cleanKey(v){ return (v||'').replace(/\s+/g,''); }
 function keyOf(p){ return cleanKey($(PROVIDERS[p].keyId).value); }
@@ -218,6 +218,13 @@ function loadSettings(){
   if(localStorage.getItem('aiKey')) $('geminiKey').value=localStorage.getItem('aiKey');
   if(localStorage.getItem('deepseekKey')) $('deepseekKey').value=localStorage.getItem('deepseekKey');
   if(localStorage.getItem('deepseekModel')) $('deepseekModel').value=localStorage.getItem('deepseekModel');
+  /* v18: default provider is GLM (Z.AI). OpenRouter free was busy (429)
+     repeatedly, so reset any earlier saved choice to GLM once; the user
+     can still select another provider afterwards and it will be saved. */
+  if(!localStorage.getItem('notesProviderV18')){
+    localStorage.setItem('notesProvider','glm');
+    localStorage.setItem('notesProviderV18','1');
+  }
   const p=localStorage.getItem('notesProvider')||'glm';
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
 }
@@ -328,7 +335,7 @@ function pass1Prompt(){
   return p;
 }
 function pass2Prompt(){
-  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing. PATTERN SCAN (silent): tag each question with its pattern/technique — same pattern at most ONCE in the 21 (e.g. complementary-angle ratio = 1 type only once, not 3 times). Same triangle/side lengths/setup never twice; worked example expression never reused even with terms swapped.\n\nMCQ ACCURACY SCAN (silent, before printing): solve every MCQ; test EACH option separately; equivalent forms count as correct (tan 30 = cot 60, sin 60 = cos 30); reciprocal pairs: sec = 1/cos (not 1/sin), cosec = 1/sin. Exactly ONE option correct; if an identity/statement is true for all angles, the question is invalid — replace it. No self-correction text in solutions.\n\nIDENTITY VERIFY (silent): any prove-identity question must first be checked by substituting a specific angle (e.g. 30 degrees) both sides; include only if exactly equal, else discard silently. Never print a false identity, never correct-the-question/self-correct, never mention cos 2A or out-of-scope formulas even in solutions. RECALL LIMIT: standard-value recall maximum 2 of 21 (count silently, replace extras); long questions must be multi-step prove/evaluate, not trivial substitution. Same triangle sides (3-4-5, 8-15-17) at most once across worked examples + questions combined.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
+  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Number questions continuously 1. to 21. across all groups (MCQ 1-8, very short 9-12, short 13-17, long 18-20, reasoning 21); never restart numbering in a new group. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing. PATTERN SCAN (silent): tag each question with its pattern/technique — same pattern at most ONCE in the 21 (e.g. complementary-angle ratio = 1 type only once, not 3 times). Same triangle/side lengths/setup never twice; worked example expression never reused even with terms swapped.\n\nMCQ ACCURACY SCAN (silent, before printing): solve every MCQ; test EACH option separately; equivalent forms count as correct (tan 30 = cot 60, sin 60 = cos 30); reciprocal pairs: sec = 1/cos (not 1/sin), cosec = 1/sin. Exactly ONE option correct; if an identity/statement is true for all angles, the question is invalid — replace it. No self-correction text in solutions.\n\nIDENTITY VERIFY (silent): any prove-identity question must first be checked by substituting a specific angle (e.g. 30 degrees) both sides; include only if exactly equal, else discard silently. Never print a false identity, never correct-the-question/self-correct, never mention cos 2A or out-of-scope formulas even in solutions. RECALL LIMIT: standard-value recall maximum 2 of 21 (count silently, replace extras); long questions must be multi-step prove/evaluate, not trivial substitution. Same triangle sides (3-4-5, 8-15-17) at most once across worked examples + questions combined.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
 }
 function continuePrompt(){
   if(lastMode==='pass2')
@@ -368,28 +375,127 @@ function repetitionIn(text){
   while((idx=text.indexOf(chunk,idx))>=0){ count++; idx+=chunk.length; if(count>5) return true; }
   return false;
 }
+/* Pass 2 completeness (v18): count real question starts in the Pass 2
+   segment. Accepts "1.", "Q1.", "Question 1:", "**Q1**" etc. at line
+   start, in increasing order, so numbered solution steps are ignored. */
+let pass2Incomplete=false;
+function questionStarts(seg){
+  const starts=[]; let expected=null;
+  const re=/(^|\n)[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?(?:Q(?:uestion)?[ \t]*)?(\d{1,2})(?:\*\*)?[ \t]*[\).:\-][ \t]/gi;
+  let m;
+  while((m=re.exec(seg))!==null){
+    const n=parseInt(m[2],10);
+    if(n<1||n>21) continue;
+    if(expected===null){ starts.push({n:n,idx:m.index+(m[1]?m[1].length:0)}); expected=n+1; }
+    else if(n===expected){ starts.push({n:n,idx:m.index+(m[1]?m[1].length:0)}); expected=n+1; }
+  }
+  return starts;
+}
+function pass2State(origBase){
+  const seg=currentText.slice(origBase.length);
+  const starts=questionStarts(seg);
+  const sols=solutionCount(seg);
+  const last=starts.length?starts[starts.length-1]:null;
+  const lastBlock=last?seg.slice(last.idx):'';
+  const truncated=(lastFinish==='MAX_TOKENS'||lastFinish==='length');
+  /* last question is incomplete if it has no Solution, or the stream
+     was cut (length limit), or it does not end like a finished answer */
+  const tail=seg.trimEnd();
+  const endsClean=/[.!?)\]$]$/.test(tail)||/\*\*$/.test(tail);
+  const lastIncomplete=!!last && (truncated || !/\bsolution\b/i.test(lastBlock) || !endsClean);
+  const completeCount=lastIncomplete?starts.length-1:starts.length;
+  const completeSols=lastIncomplete?Math.min(sols,completeCount):sols;
+  const done=starts.length>=21 && sols>=21 && !lastIncomplete && !truncated;
+  return {seg:seg,starts:starts,sols:sols,last:last,lastIncomplete:lastIncomplete,
+          completeCount:completeCount,completeSols:completeSols,done:done,truncated:truncated};
+}
+function stripIncompleteTail(origBase,state){
+  /* Remove the incomplete last question fragment so the continuation
+     rewrites that question cleanly instead of duplicating half of it. */
+  if(state.last && state.lastIncomplete){
+    currentText=(origBase+state.seg.slice(0,state.last.idx)).replace(/\s+$/,'')+'\n\n';
+  }else if(!state.starts.length && state.seg.trim() && !/[.!?)\]$]$/.test(state.seg.trimEnd())){
+    /* no parseable question starts: drop the trailing partial line */
+    const cut=state.seg.lastIndexOf('\n');
+    currentText=(origBase+(cut>0?state.seg.slice(0,cut):'')).replace(/\s+$/,'')+'\n\n';
+  }else{
+    currentText=currentText.replace(/\s+$/,'')+'\n\n';
+  }
+  $('out').innerText=currentText;
+}
+async function streamWithFallback(firstProv,msgs){
+  const order=[firstProv].concat((FALLBACKS[firstProv]||[]).filter(x=>x!==firstProv))
+    .filter(x=>keyOf(x).length>=10);
+  let lastErr=null;
+  for(const prov of order){
+    const before=currentText;
+    baseText=currentText; streamedThisRun=1; /* append, no separator */
+    try{
+      if(prov==='gemini') await streamGemini(keyOf(prov),msgs);
+      else await streamOpenAI(prov,keyOf(prov),msgs);
+      if(wordCount(currentText.slice(before.length))>=20) return prov;
+      const emptyErr=new Error('empty output'); emptyErr.status=0; throw emptyErr;
+    }catch(e){
+      currentText=before; $('out').innerText=currentText;
+      if(e.name==='AbortError' && !repetitionDetected) throw e;
+      repetitionDetected=false;
+      lastErr=e; /* try next provider */
+    }
+  }
+  throw lastErr||new Error('empty output');
+}
 async function autoCompleteMissing(mode,prov,origBase){
-  let prompt='';
   if(mode==='pass1'){
     const missing=missingPass1Sections(currentText);
     if(!missing.length) return;
-    prompt='The notes above are incomplete: these sections are missing: '+missing.join(', ')+'. Write ONLY the missing section(s) now, in the same style, and append them after the existing notes. Do not repeat anything already written, do not restart, do not summarise, no meta text. Common Mistakes: at least 10, each with the wrong way and the right way. Quick Revision: short bullet summary of key formulas/results. Worked Examples: at least 6, step-by-step, different setups/numbers from each other. No practice questions.';
-  }else if(mode==='pass2'){
-    const seg=currentText.slice(origBase.length);
-    if(solutionCount(seg)>=21) return;
-    prompt='The 21 questions above are incomplete: fewer than 21 solutions are present. Continue EXACTLY from where it stopped and add only what is missing so that there are exactly 21 questions in total and EVERY question has its full step-by-step solution and final answer. If an existing question has no solution, give its solution under the same number. Do not repeat questions already complete, do not restart, no tags/quality check/metadata. Identity questions must be numerically verified at a specific angle both sides before including; recall max 2 total; long questions multi-step only; no duplicate values/patterns/triangle sides.';
-  }else return;
-  setStatus('कुछ हिस्सा बाकी रह गया था, अपने आप पूरा कर रहा हूँ…');
-  const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()},
-    {role:'assistant',content:currentText},{role:'user',content:prompt}];
-  baseText=currentText; streamedThisRun=1; /* avoid pass2 separator on append */
-  try{
-    if(prov==='gemini') await streamGemini(keyOf(prov),msgs);
-    else await streamOpenAI(prov,keyOf(prov),msgs);
-  }catch(e){
-    if(e.name==='AbortError' && !repetitionDetected) throw e;
-    /* auto-complete failed: keep what we have, user can press continue */
-    showNotice('⚠️ बाकी हिस्सा अपने आप पूरा नहीं हो पाया ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+    const prompt='The notes above are incomplete: these sections are missing: '+missing.join(', ')+'. Write ONLY the missing section(s) now, in the same style, and append them after the existing notes. Do not repeat anything already written, do not restart, do not summarise, no meta text. Common Mistakes: at least 10, each with the wrong way and the right way. Quick Revision: short bullet summary of key formulas/results. Worked Examples: at least 6, step-by-step, different setups/numbers from each other. No practice questions.';
+    setStatus('कुछ हिस्सा बाकी रह गया था, अपने आप पूरा कर रहा हूँ…');
+    const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()},
+      {role:'assistant',content:currentText},{role:'user',content:prompt}];
+    lastFinish='';
+    try{
+      await streamWithFallback(prov,msgs);
+      hideNotice(); /* success: clear any stale warning banner */
+    }catch(e){
+      if(e.name==='AbortError' && !repetitionDetected) throw e;
+      showNotice('⚠️ बाकी हिस्सा अपने आप पूरा नहीं हो पाया ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+      $('contBtn').style.display='block';
+    }
+    return;
+  }
+  if(mode!=='pass2') return;
+  /* Pass 2: auto-Continue up to 3 times, without the user pressing
+     anything, until 21 questions with solutions are present. */
+  pass2Incomplete=false;
+  let state=pass2State(origBase);
+  for(let attempt=1; attempt<=3 && !state.done; attempt++){
+    const nextQ=state.starts.length
+      ? (state.lastIncomplete?state.last.n:state.last.n+1)
+      : Math.min(21,state.sols+1);
+    if(nextQ>21 && state.sols>=21) break;
+    stripIncompleteTail(origBase,state);
+    setStatus('प्रश्न अधूरे रह गए थे, अपने आप आगे बना रहा हूँ ('+attempt+'/3)…');
+    const prompt='The 21 questions above are incomplete: only '+state.completeCount+' complete question(s) with solution are present. Continue from Question '+nextQ+' and write ONLY Question '+nextQ+' to Question 21, so that there are exactly 21 questions in total. Do NOT repeat, rewrite or summarise any earlier question. Start directly with "'+nextQ+'." (add the group heading first only if a new group begins). EVERY question must be followed immediately by its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). Keep the same grouping order: 8 MCQ (Q1-8), 4 very short (Q9-12), 5 short (Q13-17), 3 long (Q18-20), 1 reasoning (Q21). No tags, no quality check, no metadata. Identity questions must be numerically verified at a specific angle both sides before including; recall max 2 total; long questions multi-step only; no duplicate values/patterns/triangle sides, and no repeat of Pass 1 worked examples.';
+    const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()},
+      {role:'assistant',content:currentText},{role:'user',content:prompt}];
+    lastFinish=''; /* fresh finish state for this continuation */
+    try{
+      await streamWithFallback(prov,msgs);
+    }catch(e){
+      if(e.name==='AbortError' && !repetitionDetected) throw e;
+      showNotice('⚠️ बाकी प्रश्न अपने आप पूरे नहीं हो पाए ('+errorDetail(e)+')। "आगे जारी रखो" दबाकर पूरा करो।');
+      $('contBtn').style.display='block';
+      pass2Incomplete=true;
+      return;
+    }
+    state=pass2State(origBase);
+  }
+  if(state.done){
+    pass2Incomplete=false;
+    hideNotice(); /* success: clear stale fallback/warning banner */
+  }else{
+    pass2Incomplete=true;
+    showNotice('⚠️ अभी '+state.completeCount+'/21 प्रश्न पूरे हुए हैं। "आगे जारी रखो" दबाकर बाकी पूरे करो।');
     $('contBtn').style.display='block';
   }
 }
@@ -423,7 +529,7 @@ async function generate(mode){
   $('contBtn').style.display='none';
   setGenerating(true);
   controller=new AbortController();
-  lastFinish='';
+  lastFinish=''; pass2Incomplete=false;
   let lastError=null, lastProv=usable[0]; const failures=[];
   let busyRetries=0; const BUSY_WAITS=[15000,30000,45000];
   let emptyRetries=0; let repRetries=0; repetitionDetected=false;
@@ -538,8 +644,10 @@ function appendChunk(t){
 }
 function finishUp(stopped,mode){
   setGenerating(false);
-  const truncated = stopped || lastFinish==='MAX_TOKENS' || lastFinish==='length';
+  const truncated = stopped || lastFinish==='MAX_TOKENS' || lastFinish==='length'
+    || (lastMode==='pass2' && pass2Incomplete);
   if(currentText.length>200) saveHistory();
+  if(!truncated) hideNotice(); /* success: no stale warning banner */
   if(truncated && currentText.length>0){
     setStatus('अधूरा रुका है ('+wordCount(currentText).toLocaleString('en-IN')+' शब्द)। "आगे जारी रखो" दबाओ, वहीं से आगे बनेगा।');
     $('contBtn').style.display='block';
