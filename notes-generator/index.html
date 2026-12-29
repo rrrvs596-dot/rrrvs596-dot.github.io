@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v4 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v5 · 2026-12-29</div>
 </header>
 <main>
 
@@ -192,7 +192,8 @@ const PROVIDERS={
        url:'https://api.deepseek.com/chat/completions', model:()=>$('deepseekModel').value}
 };
 const FALLBACK_ORDER=['glm','gemini','deepseek'];
-function keyOf(p){ return $(PROVIDERS[p].keyId).value.trim(); }
+function cleanKey(v){ return (v||'').replace(/\s+/g,''); }
+function keyOf(p){ return cleanKey($(PROVIDERS[p].keyId).value); }
 function provider(){ return document.querySelector('input[name=provider]:checked').value; }
 
 /* ---------- settings: stable localStorage keys ----------
@@ -207,9 +208,10 @@ function loadSettings(){
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
 }
 function saveSettings(){
-  if($('zaiKey').value.trim()) localStorage.setItem('zaiKey',$('zaiKey').value.trim());
-  if($('geminiKey').value.trim()) localStorage.setItem('aiKey',$('geminiKey').value.trim());
-  if($('deepseekKey').value.trim()) localStorage.setItem('deepseekKey',$('deepseekKey').value.trim());
+  ['zaiKey','geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
+  if($('zaiKey').value) localStorage.setItem('zaiKey',$('zaiKey').value);
+  if($('geminiKey').value) localStorage.setItem('aiKey',$('geminiKey').value);
+  if($('deepseekKey').value) localStorage.setItem('deepseekKey',$('deepseekKey').value);
   localStorage.setItem('deepseekModel',$('deepseekModel').value);
   localStorage.setItem('notesProvider',provider());
 }
@@ -302,13 +304,13 @@ async function generate(mode){
     alert('जारी रखने के लिए पहले Pass 1 बनाओ।'); return;
   }
   const chosen=provider();
-  const order=[chosen].concat(FALLBACK_ORDER.filter(p=>p!==chosen));
-  const usable=order.filter(p=>keyOf(p));
-  if(!usable.length){
-    alert('पहले नीचे Setting में किसी AI की key डालो — सबसे पहले Z.AI (GLM) की मुफ़्त key।');
+  if(keyOf(chosen).length<10){
+    alert(PROVIDERS[chosen].name+' चुना है, लेकिन उसकी key Setting में डली नहीं है (या अधूरी है)।\n\nनीचे Setting में '+PROVIDERS[chosen].name+' की पूरी key paste करो, फिर Pass 1 दबाओ।');
     window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
     return;
   }
+  const order=[chosen].concat(FALLBACK_ORDER.filter(p=>p!==chosen));
+  const usable=order.filter(p=>keyOf(p).length>=10);
   if(mode==='pass1'){ currentText=''; currentId=null; currentTitle=titleText(); $('out').innerText=''; }
   baseText=currentText;
   lastMode=(mode==='continue')?lastMode:mode;
@@ -317,7 +319,7 @@ async function generate(mode){
   setGenerating(true);
   controller=new AbortController();
   lastFinish='';
-  let lastError=null, lastProv=usable[0];
+  let lastError=null, lastProv=usable[0]; const failures=[];
   for(let i=0;i<usable.length;i++){
     const prov=usable[i]; lastProv=prov;
     streamedThisRun=0;
@@ -336,10 +338,11 @@ async function generate(mode){
     }catch(e){
       if(e.name==='AbortError'){ finishUp(true,mode); return; }
       lastError=e;
+      failures.push({prov:prov,detail:errorDetail(e)});
       const retryable = streamedThisRun===0 && (e.status===429||e.status===402||(e.status>=500&&e.status<600)||e instanceof TypeError);
       if(retryable && i<usable.length-1){
         const next=usable[i+1];
-        showNotice('⚠️ '+PROVIDERS[prov].name+' की limit/connection में दिक्कत आई, इसलिए अब '+PROVIDERS[next].name+' से बनाया जा रहा है।');
+        showNotice('⚠️ '+PROVIDERS[prov].name+' error: '+errorDetail(e)+'\nइसलिए अब '+PROVIDERS[next].name+' से बनाया जा रहा है।');
         continue;
       }
       break;
@@ -356,7 +359,8 @@ async function generate(mode){
     $('contBtn').style.display='block';
   }else{
     currentText=baseText;
-    $('out').innerText=(baseText?baseText+'\n\n':'')+errorHindi(lastError,lastProv);
+    const failList=failures.map(f=>'• '+PROVIDERS[f.prov].name+' error: '+f.detail).join('\n');
+    $('out').innerText=(baseText?baseText+'\n\n':'')+errorHindi(lastError,lastProv)+(failures.length>1?'\n\nसभी AI की जानकारी:\n'+failList:'');
     setStatus('');
     if(baseText.length>200){ saveHistory(); $('contBtn').style.display='block'; }
   }
@@ -430,7 +434,7 @@ async function streamGemini(key,msgs){
       generationConfig:{temperature:0.4,maxOutputTokens:65536}
     })
   });
-  if(!r.ok){ let msg='HTTP '+r.status; try{const j=await r.json(); msg=(j.error&&j.error.message)||msg;}catch(_){} const e=new Error(msg); e.status=r.status; throw e; }
+  if(!r.ok) throw await httpError(r);
   await readSSE(r,j=>{
     const c=j.candidates&&j.candidates[0];
     if(!c) return;
@@ -446,7 +450,7 @@ async function streamOpenAI(prov,key,msgs){
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
     body:JSON.stringify({model:PROVIDERS[prov].model(),messages:msgs,stream:true,temperature:0.4,max_tokens:16000})
   });
-  if(!r.ok){ let msg='HTTP '+r.status; try{const j=await r.json(); msg=(j.error&&j.error.message)||msg;}catch(_){} const e=new Error(msg); e.status=r.status; throw e; }
+  if(!r.ok) throw await httpError(r);
   await readSSE(r,j=>{
     const c=j.choices&&j.choices[0];
     if(!c) return;
@@ -455,18 +459,40 @@ async function streamOpenAI(prov,key,msgs){
     if(t) appendChunk(t);
   });
 }
+async function httpError(r){
+  let msg='', code='';
+  try{
+    const t=await r.text();
+    try{ const j=JSON.parse(t); const er=j.error||j;
+      msg=er.message||j.message||'';
+      code=er.code||er.status||j.code||'';
+    }catch(_){ msg=t; }
+  }catch(_){}
+  const e=new Error((msg||'').toString().slice(0,300));
+  e.status=r.status; e.code=code?String(code):'';
+  return e;
+}
+function errorDetail(e){
+  if(!e) return 'अज्ञात गलती';
+  let d=e.status?('HTTP '+e.status):'Connection error';
+  if(e.code) d+=' (code '+e.code+')';
+  const m=(e.message||'').trim();
+  if(m) d+=' — '+m.slice(0,200);
+  else if(e instanceof TypeError) d+=' — internet/network नहीं मिला';
+  return d;
+}
 function errorHindi(e,prov){
   const name=PROVIDERS[prov].name;
   const m=((e&&e.message)||'').toLowerCase();
   if(e&&e.status===429||m.includes('quota')||m.includes('rate')||m.includes('limit'))
-    return '⚠️ '+name+' की limit खत्म हो गई है। कुछ देर बाद फिर try करो, या Setting में दूसरा AI चुनो (उसकी key डली हो तो tool खुद भी बदल जाता है)।';
+    return '⚠️ '+name+' की limit खत्म हो गई है। कुछ देर बाद फिर try करो, या Setting में दूसरा AI चुनो (उसकी key डली हो तो tool खुद भी बदल जाता है)।\n('+name+' error: '+errorDetail(e)+')';
   if(e&&(e.status===400||e.status===401||e.status===403)||m.includes('api key')||m.includes('invalid')||m.includes('authentication'))
     return '⚠️ '+name+' की key गलत लग रही है। Setting में key check करके दोबारा डालो। ('+(e?e.message:'')+')';
   if(e&&e.status===402||m.includes('balance')||m.includes('insufficient'))
-    return '⚠️ '+name+' account में balance खत्म है। GLM या Gemini (मुफ़्त) चुनो।';
+    return '⚠️ '+name+' account में balance खत्म है। GLM या Gemini (मुफ़्त) चुनो।\n('+name+' error: '+errorDetail(e)+')';
   if(e instanceof TypeError||m.includes('fetch')||m.includes('network'))
-    return '⚠️ Internet connection में दिक्कत है। Connection check करके दोबारा try करो।';
-  return '⚠️ गलती हुई ('+name+'): '+(e?e.message:'')+'\nदोबारा try करो। बार-बार हो तो screenshot Muse को भेजो।';
+    return '⚠️ Internet connection में दिक्कत है। Connection check करके दोबारा try करो।\n('+name+' error: '+errorDetail(e)+')';
+  return '⚠️ '+name+' error: '+errorDetail(e)+'\nदोबारा try करो। बार-बार हो तो screenshot Muse को भेजो।';
 }
 
 /* ---------- copy / download ---------- */
