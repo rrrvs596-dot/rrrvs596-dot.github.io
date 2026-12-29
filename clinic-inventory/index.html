@@ -440,7 +440,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 window.addEventListener("appinstalled",()=>{deferredInstall=null;$$("#installBtn").forEach(b=>b.remove())});
 const isStandalone=()=>((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);
 const isIOSDevice=()=>/iphone|ipad|ipod/i.test(navigator.userAgent||"");
-const installButtonHTML=()=>isStandalone()?"":`<button class="btn sec" id="installBtn" type="button">${ic("down")} Install app / Add to Home Screen</button>`;
+const installButtonHTML=()=>isStandalone()?"":`<button class="btn sec" id="installBtn" type="button">${ic("down")} Install app</button>`;
 function bindInstallButton(){
   const b=$("#installBtn");if(!b)return;
   b.onclick=async()=>{
@@ -451,12 +451,8 @@ function bindInstallButton(){
     }
     modal(`<h2>Add to Home Screen</h2>
       ${isIOSDevice()
-        ?`<ol class="installsteps"><li>Tap the <b>Share</b> button in Safari (the square with an arrow).</li>
-           <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
-           <li>Tap <b>Add</b>. The Clinic Inventory icon will appear on your home screen.</li></ol>`
-        :`<ol class="installsteps"><li>Tap the browser <b>menu</b> (three dots).</li>
-           <li>Tap <b>Install app</b> or <b>Add to Home Screen</b>.</li>
-           <li>Tap <b>Install / Add</b>. The Clinic Inventory icon will appear on your home screen.</li></ol>`}
+        ?`<ol class="installsteps"><li><b>Share</b></li><li><b>Add to Home Screen</b></li><li><b>Add</b></li></ol>`
+        :`<ol class="installsteps"><li><b>Menu</b></li><li><b>Install app</b></li><li><b>Install</b></li></ol>`}
       <button class="btn" onclick="this.closest('.modal').remove()">Done</button>`);
   };
 }
@@ -487,7 +483,7 @@ function captureBaseline(){FORM_BASELINE=formSnapshot()}
 function formDirty(){return !!FORM_BASELINE&&formSnapshot()!==FORM_BASELINE}
 function confirmLeave(){
   return new Promise(resolve=>{
-    const m=modal(`<h2>Form is filled</h2><p class="note">Going back will discard what you have entered. Are you sure you want to go back?</p>
+    const m=modal(`<h2>Discard form?</h2>
       <div class="confirmbtns"><button class="btn sec" id="stayBtn">Stay here</button><button class="btn danger" id="leaveBtn">Yes, go back</button></div>`,true);
     m.classList.add("confirmleave");
     m.querySelector("#stayBtn").onclick=()=>{m.remove();resolve(false)};
@@ -524,7 +520,7 @@ async function handleBack(){
   try{
     const closed=await closeTopOverlay();
     if(closed)return;
-    if(NAV_STACK.length<=1){toast("You are on the first screen");return}
+    if(NAV_STACK.length<=1){toast("First screen");return}
     if(formDirty()&&!(await confirmLeave()))return;
     NAV_STACK.pop();TAB=NAV_STACK[NAV_STACK.length-1]||"stock";
     render();$("#app")?.scrollTo?.(0,0);
@@ -541,21 +537,20 @@ window.addEventListener("popstate",()=>{
 function renderLogin(msg=""){
   $("#app").innerHTML=`<div class="pinwrap"><div class="pincard">
     <div class="logo">${ic("cross")}</div><h1>${esc(CONFIG.CLINIC_NAME)}</h1>
-    <p class="note">Enter the owner password or employee PIN</p>
-    ${DEMO?'<div class="warn">Demo mode: no database is connected, data will be saved on this phone/browser. Set the owner password first.</div>':""}
+    ${DEMO?'<div class="warn">Demo mode</div>':""}
     ${msg?`<div class="warn">${esc(msg)}</div>`:""}
-    <label style="text-align:left">${(DEMO?setting("owner_hash"):OWNER_SET)?"Password / PIN":"First time: set the owner password"}</label>
+    <label style="text-align:left">${(DEMO?setting("owner_hash"):OWNER_SET)?"Password / PIN":"Set owner password"}</label>
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••">
     <button class="btn" id="loginBtn">Open App</button>${installButtonHTML()}</div></div>`;
   const go=async()=>{
-    const v=$("#pin").value.trim();if(v.length<4)return toast("At least 4 digits/characters");
+    const v=$("#pin").value.trim();if(v.length<4)return toast("Minimum 4 characters");
     try{
       if(DEMO){
         const h=await sha256(v);
         if(!setting("owner_hash")){await setSetting("owner_hash",h);ROLE="owner";await loadForRole(ROLE);await audit("setup","Owner password set");return render()}
         if(h===setting("owner_hash")){ROLE="owner";await loadForRole(ROLE);return render()}
         if(setting("employee_hash")&&h===setting("employee_hash")){ROLE="employee";await loadForRole(ROLE);return render()}
-        return renderLogin("Wrong password/PIN. Please try again.");
+        return renderLogin("Wrong password/PIN");
       }
       const data=await api(OWNER_SET?"login":"setup",{credential:v});
       const firstSetup=!OWNER_SET;
@@ -622,19 +617,19 @@ function vStock(){
     :SORT==="days"?(daysLeft(a.id)??99999)-(daysLeft(b.id)??99999)
     :SORT==="stock"?stockOf(a.id)-stockOf(b.id):a.name.localeCompare(b.name));
   $("#view").innerHTML=`
-    <div class="searchbar">${ic("search")}<input id="q" placeholder="Search medicine, generic or batch no…" value="${esc(QUERY)}"></div>
+    <div class="searchbar">${ic("search")}<input id="q" placeholder="Search" value="${esc(QUERY)}"></div>
     <div class="chips">${chips.map(([id,l])=>`<button class="chip ${FILTER===id?"on":""}" data-f="${id}">${l}</button>`).join("")}
       <select id="sort" style="width:auto;padding:7px 10px;border-radius:99px;font-size:13px;font-weight:600">
         ${[["name","Sort: Name"],["expiry","Nearest expiry"],["days","Fewest days left"],["stock","Lowest stock"]].map(([v,l])=>`<option value="${v}" ${SORT===v?"selected":""}>${l}</option>`).join("")}
       </select></div>
     ${isOwner()?(()=>{const d=pcDraft();const done=DB.batches.filter(b=>Object.prototype.hasOwnProperty.call(d,b.id)).length;
-      return`<div class="card"><h2>${ic("usage")} Physical count — update today's stock</h2>
-      <p class="note">Count the real stock on the shelf and enter today's actual quantity batch by batch. The app will then continue from today — old consumption does not have to be entered. Counted values stay saved on this phone until you save.${done?` <b>${done} of ${DB.batches.length} batches counted so far.</b>`:""}</p>
-      <button class="btn" id="physicalCount">${done?"Continue physical count ("+done+"/"+DB.batches.length+")":"Start physical count"}</button></div>`})():""}
+      return`<div class="card"><h2>${ic("usage")} Physical count</h2>
+      ${done?`<p class="note"><b>${done}/${DB.batches.length}</b></p>`:""}
+      <button class="btn" id="physicalCount">${done?"Physical count ("+done+"/"+DB.batches.length+")":"Physical count"}</button></div>`})():""}
     ${isOwner()?`<div class="card"><h2>${ic("bill")} Selling prices (per unit)</h2>
-      <p class="note">Set or change the selling price of every batch, including old stock. Only you can see or change prices — the employee only sees the bill total to collect. Batches without a price: <b>${DB.batches.filter(b=>b.selling_price===null||b.selling_price===undefined||b.selling_price==="").length}</b></p>
+      <p class="note">No price: <b>${DB.batches.filter(b=>b.selling_price===null||b.selling_price===undefined||b.selling_price==="").length}</b></p>
       <button class="btn sec" id="bulkPrice">Set batch prices</button></div>`:""}
-    ${list.length?list.map(medCard).join(""):'<div class="card note">No medicines match. Add an entry from the Receive tab.</div>'}`;
+    ${list.length?list.map(medCard).join(""):'<div class="card note">No medicines</div>'}`;
   $("#q").oninput=e=>{QUERY=e.target.value;const p=e.target.selectionStart;vStock();const q=$("#q");q.focus();q.setSelectionRange(p,p)};
   $$(".chip").forEach(c=>c.onclick=()=>{FILTER=c.dataset.f;vStock()});
   const bp=$("#bulkPrice");if(bp)bp.onclick=bulkPriceModal;
@@ -678,9 +673,8 @@ function bulkPriceModal(){
   const rows=DB.batches.slice().sort((a,b)=>{
     const ma=medById(a.medicine_id)?.name||"",mb=medById(b.medicine_id)?.name||"";
     return ma.localeCompare(mb)||String(a.expiry_date).localeCompare(String(b.expiry_date))});
-  const el=modal(`<h2>Set selling prices — per unit</h2>
-    <p class="note">Price is per tablet / bottle / vial, batch-wise. Leave blank if not set yet. Only changed prices are saved.</p>
-    <div class="searchbar">${ic("search")}<input id="bp_q" placeholder="Search medicine or batch no…"></div>
+  const el=modal(`<h2>Selling prices</h2>
+    <div class="searchbar">${ic("search")}<input id="bp_q" placeholder="Search"></div>
     <div id="bp_rows">${rows.map(b=>{const m=medById(b.medicine_id)||{};return`<div class="pricegrid" data-bp-row="${b.id}" data-search="${esc((m.name+" "+(m.strength||"")+" "+(b.batch_no||"")).toLowerCase())}">
       <div><b>${esc(m.name||"—")} ${esc(m.strength||"")}</b><div class="note">Batch ${esc(b.batch_no||"—")} · Expiry ${fmtD(b.expiry_date)} · ${esc(b.qty_remaining)} ${esc(m.unit||"")} left</div></div>
       <input type="number" step="any" min="0" data-bp-price="${b.id}" value="${b.selling_price??""}" placeholder="₹ / ${esc(m.unit||"unit")}"></div>`}).join("")}</div>
@@ -705,7 +699,7 @@ function bulkPriceModal(){
   };
 }
 
-/* ================= Physical count — update today's stock (owner only) =================
+/* ================= Physical count (owner only) =================
    Old stock was entered months ago and much of it has been consumed
    since (recorded in the paper register). Instead of entering old
    consumption, the owner counts the shelf today and sets each batch
@@ -730,10 +724,8 @@ function physicalCountModal(){
   let pruned=false;
   for(const id of Object.keys(counts))if(!rows.find(b=>b.id===id)){delete counts[id];pruned=true}
   if(pruned)pcSaveDraft(counts);
-  const el=modal(`<h2>Physical count — update today's stock</h2>
-    <p class="note">Count each batch on the shelf and enter the <b>actual quantity today</b>. Batches you leave blank stay exactly as the app shows them. Counted values are saved on this phone as you type, so you can close this and continue later.</p>
-    <div class="warn">Expired batches are shown in red — enter <b>0</b> for them and keep them aside separately for return. Do not dispense expired stock.</div>
-    <div class="searchbar">${ic("search")}<input id="pc_q" placeholder="Search medicine or batch no…"></div>
+  const el=modal(`<h2>Physical count</h2>
+    <div class="searchbar">${ic("search")}<input id="pc_q" placeholder="Search"></div>
     <div class="pcprog" id="pc_progress"></div>
     <div class="bar"><i id="pc_bar" style="width:0%"></i></div>
     <div id="pc_rows">${rows.map(b=>{const m=medById(b.medicine_id)||{};const expired=daysTo(b.expiry_date)<0;
@@ -741,16 +733,16 @@ function physicalCountModal(){
       return`<div class="pcount ${expired?"expired":""} ${val!==""?"counted":""}" data-pc-row="${b.id}" data-search="${esc((m.name+" "+(m.strength||"")+" "+(b.batch_no||"")).toLowerCase())}">
       <div><div class="pcname">${esc(m.name||"—")} ${esc(m.strength||"")}</div>
       <div class="note">Batch ${esc(b.batch_no||"—")} · Expiry ${fmtD(b.expiry_date)} ${expiryPill(b)}<br>
-      App shows: <b>${esc(b.qty_remaining)} ${esc(m.unit||"")}</b>${expired?'<br><b style="color:var(--red)">Expired — enter 0, keep aside for return</b>':""}</div></div>
-      <div><label>Actual today</label><input type="number" step="any" min="0" inputmode="decimal" data-pc-qty="${b.id}" value="${esc(val)}" placeholder="Actual" aria-label="Actual quantity today for ${esc(m.name||"medicine")} batch ${esc(b.batch_no||"")}"></div></div>`}).join("")}</div>
-    <button class="btn" id="pc_save">Save today's stock</button>
-    <button class="btn sec" id="pc_close">Close — counted values stay saved on this phone</button>
-    <button class="btn danger" id="pc_clear">Clear counted values</button>`);
+      App: <b>${esc(b.qty_remaining)} ${esc(m.unit||"")}</b>${expired?'<br><b style="color:var(--red)">Expired</b>':""}</div></div>
+      <div><label>Actual</label><input type="number" step="any" min="0" inputmode="decimal" data-pc-qty="${b.id}" value="${esc(val)}" placeholder="Actual" aria-label="Actual quantity for ${esc(m.name||"medicine")} batch ${esc(b.batch_no||"")}"></div></div>`}).join("")}</div>
+    <button class="btn" id="pc_save">Save stock</button>
+    <button class="btn sec" id="pc_close">Close</button>
+    <button class="btn danger" id="pc_clear">Clear</button>`);
   const progress=()=>{
     const done=el.querySelectorAll("[data-pc-qty]").length?
       [...el.querySelectorAll("[data-pc-qty]")].filter(i=>i.value!=="").length:0;
     el.querySelector("#pc_progress").textContent=
-      `Counted ${done} of ${rows.length} batches`+(done<rows.length?` · ${rows.length-done} still to count`:" · all counted");
+      `Counted ${done}/${rows.length}`;
     el.querySelector("#pc_bar").style.width=(rows.length?done/rows.length*100:0)+"%";
   };
   progress();
@@ -766,7 +758,7 @@ function physicalCountModal(){
   });
   el.querySelector("#pc_close").onclick=()=>{el.remove();render()};
   el.querySelector("#pc_clear").onclick=()=>{
-    if(!confirm("Clear all counted values? Stock in the app will not change."))return;
+    if(!confirm("Clear?"))return;
     for(const id of Object.keys(counts))delete counts[id];
     pcSaveDraft(counts);
     el.querySelectorAll("[data-pc-qty]").forEach(i=>{i.value="";i.closest("[data-pc-row]").classList.remove("counted")});
@@ -777,26 +769,22 @@ function physicalCountModal(){
     for(const inp of el.querySelectorAll("[data-pc-qty]")){
       if(inp.value==="")continue;
       const qty=parseFloat(inp.value);
-      if(!Number.isFinite(qty)||qty<0){toast("Quantity cannot be negative — please check the red entry");inp.focus();return}
+      if(!Number.isFinite(qty)||qty<0){toast("Quantity error");inp.focus();return}
       const b=DB.batches.find(x=>x.id===inp.dataset.pcQty);if(b)counted.push({b,qty,old:num(b.qty_remaining)});
     }
-    if(!counted.length)return toast("Count at least one batch first");
+    if(!counted.length)return toast("No count entered");
     const changed=counted.filter(({qty,old})=>qty!==old);
-    if(!changed.length)return toast("Counted quantities match the app — nothing to change");
+    if(!changed.length)return toast("No change");
     const net=Math.round(changed.reduce((sum,{qty,old})=>sum+qty-old,0)*100)/100;
     const notCounted=rows.length-counted.length;
-    const sum=modal(`<h2>Save today's stock?</h2>
-      <p class="note"><b>${changed.length} batch${changed.length===1?"":"es"} will change</b> to today's counted quantity.
-      ${counted.length-changed.length} counted batch${counted.length-changed.length===1?"":"es"} already match the app.
-      ${notCounted} batch${notCounted===1?" was":"es were"} not counted and will stay as shown.
-      In total the stock will be <b>${Math.abs(net)} ${net<0?"less":net>0?"more":"same"}</b> than the app shows now.
-      Every change will be written in History (audit); old records are not deleted.</p>
+    const sum=modal(`<h2>Save stock?</h2>
+      <p class="note">Changed: <b>${changed.length}</b> · Unchanged: ${counted.length-changed.length} · Not counted: ${notCounted} · Net: <b>${net>0?"+"+net:net}</b></p>
       <div class="pcsummary">${changed.map(({b,qty,old})=>{const m=medById(b.medicine_id)||{};
         const diff=Math.round((qty-old)*100)/100;
         return`<div class="line"><span><b>${esc(m.name||"—")} ${esc(m.strength||"")}</b> · Batch ${esc(b.batch_no||"—")}</span>
         <span>${old} → <b>${qty}</b> ${esc(m.unit||"")} (${diff>0?"+"+diff:diff})</span></div>`}).join("")}</div>
-      <button class="btn" id="pc_confirm">Yes, save today's stock</button>
-      <button class="btn sec" id="pc_back">Back — keep counting</button>`);
+      <button class="btn" id="pc_confirm">Save</button>
+      <button class="btn sec" id="pc_back">Back</button>`);
     sum.querySelector("#pc_back").onclick=()=>{sum.remove();captureBaseline()};
     sum.querySelector("#pc_confirm").onclick=async()=>{
       const btn=sum.querySelector("#pc_confirm");btn.disabled=true;btn.textContent="Saving…";
@@ -818,10 +806,10 @@ function physicalCountModal(){
         }
         pcSaveDraft({});
         sum.remove();el.remove();
-        toast(`Today's stock saved — ${updated} batch${updated===1?"":"es"} updated`);
+        toast(`Saved: ${updated}`);
         render();
       }catch(e){
-        btn.disabled=false;btn.textContent="Yes, save today's stock";
+        btn.disabled=false;btn.textContent="Save";
         toast("Could not save today's stock: "+e.message);
       }
     };
@@ -829,16 +817,16 @@ function physicalCountModal(){
 }
 function editBatch(id){
   const b=DB.batches.find(x=>x.id===id),m=medById(b.medicine_id);
-  const el=modal(`<h2>Edit batch — ${esc(m.name)}</h2><p class="note">Correct a wrong expiry/quantity here. All data is editable.</p>
+  const el=modal(`<h2>Edit batch — ${esc(m.name)}</h2>
     <div class="grid2"><div><label>Batch no</label><input id="eb_batch" value="${esc(b.batch_no||"")}"></div>
     <div><label>Expiry date</label><input id="eb_expiry" type="date" value="${b.expiry_date}"></div>
-    <div><label>Stock-in (receiving) date</label><input id="eb_recv" type="date" value="${b.receiving_date}"></div>
+    <div><label>Stock-in date</label><input id="eb_recv" type="date" value="${b.receiving_date}"></div>
     <div><label>Entry date</label><input id="eb_entry" type="date" value="${(b.entry_date||"").slice(0,10)}"></div>
     <div><label>Quantity received</label><input id="eb_qr" type="number" step="any" value="${b.qty_received}"></div>
     <div><label>Quantity remaining</label><input id="eb_ql" type="number" step="any" value="${b.qty_remaining}"></div>
     <div><label>Supplier</label><input id="eb_sup" value="${esc(b.supplier||"")}"></div>
     <div><label>Purchase rate (₹)</label><input id="eb_rate" type="number" step="any" value="${b.purchase_rate||""}"></div>
-    <div><label>Selling price per ${esc(m.unit||"unit")} (₹)</label><input id="eb_price" type="number" step="any" min="0" value="${b.selling_price??""}" placeholder="e.g. 5"></div></div>
+    <div><label>Selling price per ${esc(m.unit||"unit")} (₹)</label><input id="eb_price" type="number" step="any" min="0" value="${b.selling_price??""}" placeholder="₹"></div></div>
     <button class="btn" id="eb_save">Save changes</button><button class="btn sec" onclick="this.closest('.modal').remove()">Cancel</button>`);
   el.querySelector("#eb_save").onclick=async()=>{
     await update("batches",id,{batch_no:$("#eb_batch").value.trim(),expiry_date:$("#eb_expiry").value,receiving_date:$("#eb_recv").value,
@@ -858,13 +846,13 @@ function editMedicine(id){
     <div><label>Company</label><input id="em_co" value="${esc(m.company||"")}"></div>
     <div><label>MRP (₹)</label><input id="em_mrp" type="number" step="any" value="${m.mrp||""}"></div></div>
     <button class="btn" id="em_save">Save changes</button>
-    <button class="btn danger" id="em_del">Delete medicine (with all batches)</button>
+    <button class="btn danger" id="em_del">Delete medicine</button>
     <button class="btn sec" onclick="this.closest('.modal').remove()">Cancel</button>`);
   el.querySelector("#em_save").onclick=async()=>{
     await update("medicines",id,{name:$("#em_name").value.trim(),generic:$("#em_gen").value.trim(),strength:$("#em_str").value.trim(),
       form:$("#em_form").value.trim(),unit:$("#em_unit").value.trim(),company:$("#em_co").value.trim(),mrp:num($("#em_mrp").value)||null});
     await audit("edit","Medicine edited: "+m.name);el.remove();toast("Saved");render()};
-  el.querySelector("#em_del").onclick=async()=>{if(!confirm("Delete this medicine and all its batches?"))return;
+  el.querySelector("#em_del").onclick=async()=>{if(!confirm("Delete medicine?"))return;
     for(const b of batchesOf(id))await remove("batches",b.id);
     await remove("medicines",id);await audit("delete","Medicine deleted: "+m.name);el.remove();toast("Deleted");render()};
 }
@@ -874,14 +862,14 @@ function vReceive(prefill={},uncertain=[]){
   const un=f=>uncertain.includes(f)?' class="uncertain"':"";
   $("#view").innerHTML=`
   <div class="card"><h2>${ic("cam")} Scan strip photo</h2>
-    <p class="note">Take a photo of the strip — brand, combination and MRP will fill in automatically. Then cross-check below and save. ${CONFIG.SCAN_ENDPOINT?"":"<b>Scan is not set up yet</b> (see README); use manual entry until then."}</p>
+    ${CONFIG.SCAN_ENDPOINT?"":'<p class="note"><b>Scan: Off</b></p>'}
     <input type="file" id="scanFile" accept="image/*" capture="environment">
-    <button class="btn sec" id="scanBtn" ${CONFIG.SCAN_ENDPOINT?"":"disabled"}>Scan and auto-fill</button></div>
-  <div class="card"><h2>${ic("plus")} Receive medicine ${uncertain.length?"— please cross-check":""}</h2>
-    ${uncertain.length?'<div class="warn">Fields with a yellow border could not be read reliably from the scan — check especially the batch no and expiry, correct them, then save.</div>':""}
-    <label>Brand name *</label><input id="r_name" list="medlist" value="${esc(prefill.name||"")}"${un("name")} placeholder="e.g. PCM">
+    <button class="btn sec" id="scanBtn" ${CONFIG.SCAN_ENDPOINT?"":"disabled"}>Scan</button></div>
+  <div class="card"><h2>${ic("plus")} Receive medicine</h2>
+    ${uncertain.length?'<div class="warn">Check highlighted fields</div>':""}
+    <label>Brand name *</label><input id="r_name" list="medlist" value="${esc(prefill.name||"")}"${un("name")} placeholder="Brand">
     <datalist id="medlist">${DB.medicines.map(m=>`<option value="${esc(m.name)}">`).join("")}</datalist>
-    <label>Generic / combination</label><input id="r_gen" value="${esc(prefill.generic||"")}"${un("generic")} placeholder="e.g. Paracetamol">
+    <label>Generic / combination</label><input id="r_gen" value="${esc(prefill.generic||"")}"${un("generic")} placeholder="Generic">
     <div class="grid2">
       <div><label>Strength</label><input id="r_str" value="${esc(prefill.strength||"")}"${un("strength")} placeholder="500 mg"></div>
       <div><label>Form</label><select id="r_form">${Object.keys(FORM_UNIT).map(f=>`<option ${prefill.form===f?"selected":""}>${f}</option>`).join("")}</select></div>
@@ -889,12 +877,12 @@ function vReceive(prefill={},uncertain=[]){
       <div><label>Company</label><input id="r_co" value="${esc(prefill.company||"")}"${un("company")}></div>
       <div><label>MRP (₹)</label><input id="r_mrp" type="number" step="any" value="${prefill.mrp||""}"${un("mrp")}></div>
       <div><label>Batch no *</label><input id="r_batch" value="${esc(prefill.batch_no||"")}"${un("batch_no")}></div>
-      <div><label>Quantity *</label><input id="r_qty" type="number" step="any" placeholder="Example: 500"></div>
+      <div><label>Quantity *</label><input id="r_qty" type="number" step="any" placeholder="Qty"></div>
       <div><label>Expiry date *</label><input id="r_expiry" type="date" value="${prefill.expiry_date||""}"${un("expiry_date")}></div>
-      <div><label>Stock-in (receiving) date</label><input id="r_recv" type="date" value="${today()}" max="${today()}"></div>
+      <div><label>Stock-in date</label><input id="r_recv" type="date" value="${today()}" max="${today()}"></div>
       <div><label>Supplier</label><input id="r_sup" value="${esc(prefill.supplier||"")}"></div>
       ${isOwner()?`<div><label>Purchase rate (₹)</label><input id="r_rate" type="number" step="any"></div>
-      <div><label>Selling price per unit (₹)</label><input id="r_price" type="number" step="any" min="0" placeholder="e.g. 5"></div>`:""}
+      <div><label>Selling price per unit (₹)</label><input id="r_price" type="number" step="any" min="0" placeholder="₹"></div>`:""}
     </div>
     <button class="btn" id="r_save">Save entry</button></div>`;
   $("#r_form").onchange=e=>{$("#r_unit").value=FORM_UNIT[e.target.value]};
@@ -903,7 +891,7 @@ function vReceive(prefill={},uncertain=[]){
   const sb=$("#scanBtn");if(sb)sb.onclick=()=>scanImage($("#scanFile").files[0],"strip");
   $("#r_save").onclick=async()=>{
     const name=$("#r_name").value.trim(),qty=num($("#r_qty").value),expiry=$("#r_expiry").value,batch=$("#r_batch").value.trim();
-    if(!name||qty<=0||!expiry||!batch)return toast("Name, batch, quantity and expiry are required");
+    if(!name||qty<=0||!expiry||!batch)return toast("Required fields missing");
     let m=DB.medicines.find(x=>x.name.toLowerCase()===name.toLowerCase()&&(x.strength||"")=== $("#r_str").value.trim());
     if(!m){m={id:uid(),name,generic:$("#r_gen").value.trim(),strength:$("#r_str").value.trim(),form:$("#r_form").value,
       unit:$("#r_unit").value.trim()||"tablet",company:$("#r_co").value.trim(),mrp:num($("#r_mrp").value)||null,created_at:new Date().toISOString()};
@@ -916,7 +904,7 @@ function vReceive(prefill={},uncertain=[]){
     await audit("receive",`${name} batch ${batch} qty ${qty}`);clearDraft("receive");toast("Entry saved");TAB="stock";NAV_STACK=["stock"];render()};
 }
 async function scanImage(file,kind){
-  if(!file)return toast("Choose a photo first");
+  if(!file)return toast("Photo required");
   toast("Scanning…");
   const b64=await new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.readAsDataURL(file)});
   try{
@@ -927,7 +915,7 @@ async function scanImage(file,kind){
     const data=await r.json();
     if(kind==="strip")vReceive(data.fields||{},data.uncertain||[]);
     else showBillLines(data);
-  }catch(e){toast(e.message+" — use manual entry")}
+  }catch(e){toast(e.message)}
 }
 
 /* ================= Usage (FEFO) ================= */
@@ -979,7 +967,7 @@ function buildUsageRow(rowsEl,preset={}){
   row.innerHTML=`
     <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
     <label style="margin-top:0">Medicine</label>
-    <div class="medwrap"><input class="u_medq" placeholder="Type medicine name to search…" autocomplete="off">
+    <div class="medwrap"><input class="u_medq" placeholder="Medicine" autocomplete="off">
     <div class="medlist hidden"></div></div>
     <label>Quantity used</label><input class="u_qty" type="number" step="any" min="0" placeholder="Quantity">`;
   rowsEl.appendChild(row);
@@ -1015,8 +1003,8 @@ function readUsageRows(){
     const mid=row.dataset.mid,qty=num(row.querySelector(".u_qty").value),
           typed=row.querySelector(".u_medq").value.trim();
     if(!mid&&!typed&&qty<=0)continue;
-    if(!mid)return{error:"Tap to select the medicine from the list: "+typed};
-    if(qty<=0)return{error:"Enter the quantity for "+(medById(mid)?.name||"the medicine")};
+    if(!mid)return{error:"Select medicine: "+typed};
+    if(qty<=0)return{error:"Quantity required: "+(medById(mid)?.name||"Medicine")};
     picked.push({mid,qty});
   }
   return{picked};
@@ -1029,7 +1017,7 @@ function usageTotalsByMedicine(entries){
     .sort((a,b)=>b.qty-a.qty||(medById(a.mid)?.name||"").localeCompare(medById(b.mid)?.name||""));
 }
 function usageTotalRowsHTML(totals){
-  if(!totals.length)return'<p class="note">Nothing yet.</p>';
+  if(!totals.length)return'<p class="note">₹0</p>';
   return`<table><tr><th>Medicine</th><th>Total used</th></tr>${totals.map(t=>{
     const m=medById(t.mid);
     return`<tr><td>${esc(m?.name||"—")} ${esc(m?.strength||"")}</td><td><b>${t.qty}</b> ${esc(m?.unit||"")}</td></tr>`}).join("")}</table>`;
@@ -1039,7 +1027,7 @@ function updateUsageTotals(){
   const{picked}=readUsageRows();
   box.innerHTML=picked&&picked.length
     ?`<label>Total in this entry</label>${usageTotalRowsHTML(usageTotalsByMedicine(picked))}`
-    :'<p class="note">Search a medicine, add its quantity, then tap Add medicine for the next one. Save once at the end.</p>';
+    :"";
 }
 function vUsage(){
   const recent=DB.movements.filter(m=>m.type==="usage"||m.type==="opd").slice(-15).reverse();
@@ -1052,7 +1040,6 @@ function vUsage(){
     .map(m=>({mid:m.medicine_id,qty:m.qty})));
   $("#view").innerHTML=`
   <div class="card"><h2>${ic("usage")} Daily usage</h2>
-    <p class="note">Medicine is deducted from the shortest-expiry batch first (FEFO). Expired batches are never used.</p>
     <label>Date</label><input id="u_date" type="date" value="${today()}" max="${today()}">
     <div id="u_rows"></div>
     <button class="btn sec" id="u_add" type="button">+ Add medicine</button>
@@ -1061,7 +1048,7 @@ function vUsage(){
   <div class="card"><h2>${ic("chart")} Consumption — last 14 days</h2><div class="chart" id="uchart"></div></div>
   <div class="card"><h2>${ic("rec")} Recent usage</h2>
     ${recent.length?`<table><tr><th>Date</th><th>Medicine</th><th>Qty</th><th>Type</th></tr>
-    ${recent.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${esc(medById(m.medicine_id)?.name||"—")}</td><td>${m.qty}</td><td>${m.type==="opd"?"OPD":"Usage"}</td></tr>`).join("")}</table>`:'<p class="note">No usage entries yet.</p>'}</div>
+    ${recent.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${esc(medById(m.medicine_id)?.name||"—")}</td><td>${m.qty}</td><td>${m.type==="opd"?"OPD":"Usage"}</td></tr>`).join("")}</table>`:'<p class="note">No entries</p>'}</div>
   <div class="card"><h2>${ic("chart")} Total used — today</h2>
     ${usageTotalRowsHTML(todayTotals)}</div>
   <div class="card"><h2>${ic("chart")} Total used — last 14 days</h2>
@@ -1081,7 +1068,7 @@ function vUsage(){
   $("#u_save").onclick=async()=>{
     const{picked,error}=readUsageRows();
     if(error)return toast(error);
-    if(!picked.length)return toast("Search and add at least one medicine");
+    if(!picked.length)return toast("No medicine added");
     const date=$("#u_date").value||today();
     const btn=$("#u_save");btn.disabled=true;btn.textContent="Saving…";
     const saved=[],shorts=[];
@@ -1096,7 +1083,7 @@ function vUsage(){
       /* Never fail silently part-way: say exactly what was saved. */
       btn.disabled=false;btn.textContent="Save usage";
       const done=saved.length?`Saved ${saved.length} of ${picked.length} medicines. `:"Nothing was saved. ";
-      return toast(done+"Error: "+(e&&e.message?e.message:e)+". Check Recent usage before saving again.");
+      return toast(done+"Error: "+(e&&e.message?e.message:e));
     }
     clearDraft("usage");
     toast(shorts.length?shorts.join(" · "):`Usage saved — ${saved.length} medicine${saved.length===1?"":"s"}`);
@@ -1145,16 +1132,16 @@ async function credentialForPhoto(ownerOnly=false){
 }
 async function prescriptionPhotoFunction(payload){
   const endpoint=prescriptionPhotoEndpoint();
-  if(!endpoint)throw new Error("Secure photo setup pending");
+  if(!endpoint)throw new Error("Photo setup pending");
   let r;
   try{
     r=await fetch(endpoint,{method:"POST",
       headers:{apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},
       body:JSON.stringify(payload)});
-  }catch(e){throw new Error("Secure photo setup pending: function not found")}
+  }catch(e){throw new Error("Photo setup pending")}
   const data=await r.json().catch(()=>({}));
   if(!r.ok){
-    if(r.status===404)throw new Error("Secure photo setup pending: function not deployed");
+    if(r.status===404)throw new Error("Photo setup pending");
     const mapped=r.status===401?"Incorrect password/PIN":r.status===403?"This photo is not available for this patient":r.status===409?"This entry already has a photo":r.status===429?"Too many wrong attempts. Please try again later.":"Secure photo error "+r.status;
     throw new Error(mapped);
   }
@@ -1216,7 +1203,7 @@ async function openPrescriptionPhoto(opdId){
     const credential=await credentialForPhoto(true);
     if(!credential){close();return}
     const data=await prescriptionPhotoFunction({action:"view",...credential,opd_id:opdId});
-    if(!data.url)throw new Error("Secure photo link not received");
+    if(!data.url)throw new Error("Photo link error");
     signedPhotoCache.set(opdId,{url:data.url,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
     v.querySelector(".imgwrap").innerHTML=`<img src="${esc(data.url)}" alt="Prescription photo">`;
     paintPrescriptionThumb(opdId,data.url);
@@ -1242,7 +1229,7 @@ document.addEventListener("click",e=>{
   else openPrescriptionPhoto(b.dataset.opdId);
 });
 async function compressPrescriptionPhoto(file){
-  if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Choose a photo file");
+  if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Photo required");
   let bmp=null,img=null,objectUrl="";
   try{
     if(window.createImageBitmap){
@@ -1253,13 +1240,13 @@ async function compressPrescriptionPhoto(file){
       img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=objectUrl});
     }
     const src=bmp||img,sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight;
-    if(!sw||!sh)throw new Error("Photo could not be read");
+    if(!sw||!sh)throw new Error("Photo error");
     const scale=Math.min(1,1200/sw),w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
     const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
-    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Photo could not be compressed");
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Photo error");
     ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);ctx.drawImage(src,0,0,w,h);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
-    if(!blob)throw new Error("Photo compress nahi hui");
+    if(!blob)throw new Error("Photo error");
     return{blob,width:w,height:h};
   }finally{
     if(bmp&&bmp.close)bmp.close();
@@ -1278,14 +1265,14 @@ function blobToDataUrl(blob){
 async function uploadPrescriptionPhoto(blob,opdId,date){
   if(DEMO)return blobToDataUrl(blob);
   const credential=await credentialForPhoto(false);
-  if(!credential)throw new Error("Secure photo setup pending: password/PIN not provided");
+  if(!credential)throw new Error("Password/PIN required");
   const dataUrl=await blobToDataUrl(blob);
   const image_base64=String(dataUrl).split(",")[1]||"";
   const data=await prescriptionPhotoFunction({
     action:"upload",...credential,opd_id:opdId,date:date||today(),
     image_base64,mime:"image/jpeg"
   });
-  if(!data.path)throw new Error("Secure photo setup pending: photo was not saved");
+  if(!data.path)throw new Error("Photo not saved");
   return data.path;
 }
 async function savePrescriptionPhotoPath(row,path){
@@ -1356,7 +1343,7 @@ function buildOpdMedRow(rowsEl,preset={}){
   row.innerHTML=`
     <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
     <label style="margin-top:0">Medicine</label>
-    <div class="medwrap"><input class="o_medq" placeholder="Type medicine name…" autocomplete="off">
+    <div class="medwrap"><input class="o_medq" placeholder="Medicine" autocomplete="off">
     <div class="medlist hidden"></div></div>
     <div class="opdgrid">
       <div><label>Dose</label><select class="o_dose"><option value="">—</option>${Object.keys(DOSE_PER_DAY).map(d=>`<option>${d}</option>`).join("")}</select></div>
@@ -1364,10 +1351,10 @@ function buildOpdMedRow(rowsEl,preset={}){
       <div><label>Quantity</label><input class="o_qty" type="number" step="any" min="0"></div>
     </div>
     <div class="o_mlwrap hidden" style="margin-top:8px">
-      <label>Dose kitne ml</label>
+      <label>Dose (ml)</label>
       <div style="display:flex;gap:8px">
         <select class="o_mlselect" style="flex:1"></select>
-        <input class="o_ml" type="number" step="0.1" min="0" placeholder="ml manual" style="flex:1">
+        <input class="o_ml" type="number" step="0.1" min="0" placeholder="ml" style="flex:1">
       </div>
     </div>`;
   rowsEl.appendChild(row);
@@ -1382,7 +1369,7 @@ function buildOpdMedRow(rowsEl,preset={}){
     mlWrap.classList.remove("hidden");
     if(!qty.value||num(qty.value)<=0)qty.value=1;
     const vals=isDrops?[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1]:[1,2,2.5,3,4,5,7.5,10,15,20,25,30];
-    mlSel.innerHTML='<option value="">Scroll karke chuno (ml)</option>'+vals.map(v=>`<option value="${v}">${v} ml</option>`).join("");
+    mlSel.innerHTML='<option value="">Select ml</option>'+vals.map(v=>`<option value="${v}">${v} ml</option>`).join("");
     if(mlIn.value)mlSel.value=vals.includes(num(mlIn.value))?mlIn.value:"";
   };
   mlSel.onchange=()=>{if(mlSel.value)mlIn.value=mlSel.value};
@@ -1425,8 +1412,8 @@ function readOpdMedRows(rowsEl){
           dose=(ml>0?ml+" ml ":"")+row.querySelector(".o_dose").value,days=num(row.querySelector(".o_days").value),
           typed=row.querySelector(".o_medq").value.trim();
     if(!mid&&!typed&&qty<=0)continue;
-    if(!mid)return{error:"Tap to select the medicine from the list: "+typed};
-    if(qty<=0)return{error:"Enter the quantity for "+(medById(mid)?.name||"the medicine")};
+    if(!mid)return{error:"Select medicine: "+typed};
+    if(qty<=0)return{error:"Quantity required: "+(medById(mid)?.name||"Medicine")};
     picked.push({mid,qty,dose,days});
   }
   return{picked};
@@ -1446,10 +1433,10 @@ function buildInvRow(rowsEl,preset={}){
   row.innerHTML=`
     <button class="rm" type="button" title="Remove investigation" aria-label="Remove investigation">${ic("close")}</button>
     <label style="margin-top:0">Investigation</label>
-    <div class="medwrap"><input class="i_name" placeholder="Type investigation… e.g. CBC" autocomplete="off">
+    <div class="medwrap"><input class="i_name" placeholder="Investigation" autocomplete="off">
     <div class="medlist hidden"></div></div>
-    <label>Price (₹) — blank = advice only</label>
-    <input class="i_price" type="number" step="any" min="0" placeholder="e.g. 300">`;
+    <label>Price (₹)</label>
+    <input class="i_price" type="number" step="any" min="0" placeholder="₹">`;
   rowsEl.appendChild(row);
   const q=row.querySelector(".i_name"),list=row.querySelector(".medlist"),price=row.querySelector(".i_price");
   q.value=preset.name||"";price.value=preset.price??"";
@@ -1476,7 +1463,7 @@ function readInvRows(rowsEl){
     const name=row.querySelector(".i_name").value.trim();
     const priceText=row.querySelector(".i_price").value;
     if(!name&&priceText==="")continue;
-    if(!name)return{error:"Type the investigation name or remove the row"};
+    if(!name)return{error:"Investigation required"};
     picked.push({name,price:priceText===""?null:num(priceText)});
   }
   return{picked};
@@ -1535,30 +1522,29 @@ async function deleteOPDEntry(id){
   if(!isOwner())return;
   const o=DB.opd.find(x=>x.id===id);if(!o)return;
   const meds=(o.items||[]).map(i=>esc(opdItemText(i))).join("<br>");
-  const ok=await confirmAction("Delete this patient entry?",
-    `<b>${esc(o.patient_name)}</b> · ${fmtD(o.date)} · ₹${esc(o.amount)}${meds?"<br>"+meds:""}<br><br>Medicine quantity will return to stock and the consumption record will be removed, as if it was never consumed.`,
+  const ok=await confirmAction("Delete entry?",
+    `<b>${esc(o.patient_name)}</b> · ${fmtD(o.date)} · ₹${esc(o.amount)}${meds?"<br>"+meds:""}`,
     "Delete entry");
   if(!ok)return;
   await reverseOPDStock(o);
   await remove("opd",o.id);
   signedPhotoCache.delete(o.id);
   await audit("opd-delete",`${o.patient_name} ₹${o.amount} — entry deleted, medicine quantity returned to stock`);
-  toast("Patient entry deleted — medicine quantity returned to stock");
+  toast("Entry deleted");
   render();
 }
 function editOPDEntry(id){
   if(!isOwner())return;
   const o=DB.opd.find(x=>x.id===id);if(!o)return;
   const el=modal(`<h2>Edit patient entry</h2>
-    <p class="note">Saving will return the old medicine quantity to stock and deduct the new quantity (FEFO), so stock and consumption stay correct.</p>
     <div class="grid2"><div><label>Patient name *</label><input id="e_name" value="${esc(o.patient_name||"")}"></div>
     <div><label>Mobile number</label><input id="e_mobile" type="tel" inputmode="numeric" maxlength="10" value="${esc(o.mobile||"")}"></div></div>
-    <label>Complaint</label><textarea id="e_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days">${esc(o.complaint||"")}</textarea>
-    <label>Diagnosis</label><textarea id="e_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever">${esc(o.diagnosis||"")}</textarea>
+    <label>Complaint</label><textarea id="e_complaint" class="bigtext" rows="4" placeholder="Complaint">${esc(o.complaint||"")}</textarea>
+    <label>Diagnosis</label><textarea id="e_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis">${esc(o.diagnosis||"")}</textarea>
     <label>Medicines given</label>
     <div id="e_rows"></div>
     <button class="btn sec" id="e_add" type="button">+ Add medicine</button>
-    <div class="grid2"><div>${o.status==="manual"?`<label>Final amount employee will collect (₹)</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}">`:`<label>Payment</label><div class="note">${paidTick(o)}<br>Employee collects; you only see confirmation.</div><input id="e_amt" type="hidden" value="${esc(o.amount_paid||0)}">`}</div>
+    <div class="grid2"><div>${o.status==="manual"?`<label>Final amount (₹)</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}">`:`<label>Payment</label><div class="note">${paidTick(o)}</div><input id="e_amt" type="hidden" value="${esc(o.amount_paid||0)}">`}</div>
     <div><label>Date</label><input id="e_date" type="date" value="${esc(o.date||today())}" max="${today()}"></div></div>
     <label>Follow-up date</label><input id="e_fu" type="date" value="${esc(o.follow_up_date||"")}">
     <button class="btn" id="e_save">Save changes</button>
@@ -1574,7 +1560,7 @@ function editOPDEntry(id){
     const name=el.querySelector("#e_name").value.trim(),
           date=el.querySelector("#e_date").value||o.date||today(),
           amt=num(el.querySelector("#e_amt").value);
-    if(!name)return toast("Patient name is required");
+    if(!name)return toast("Name required");
     const {picked,error}=readOpdMedRows(rowsEl);
     if(error)return toast(error);
     const saveBtn=el.querySelector("#e_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
@@ -1602,7 +1588,7 @@ function editOPDEntry(id){
         follow_up_date:el.querySelector("#e_fu").value||null});
       await audit("opd-edit",`${name} ₹${amt}`+(newItems.length?" · "+newItems.map(opdItemText).join("; "):""));
       el.remove();
-      toast(short.length?`Saved — stock was short: ${short.join(", ")}`:"Patient entry updated — stock adjusted");
+      toast(short.length?`Saved · Short: ${short.join(", ")}`:"Saved");
       render();
     }catch(e){
       saveBtn.disabled=false;saveBtn.textContent="Save changes";
@@ -1635,7 +1621,7 @@ function paidTick(o){
   if(st==="manual"){
     if(num(o.amount)>0&&billDue(o)<=0)return`<span class="paidtick">${ic("check")} Paid ₹${esc(o.amount_paid||o.amount||0)}</span>`;
     if(num(o.amount_paid)>0)return`<span class="duepill">Partial · ₹${esc(o.amount_paid)} paid · ₹${billDue(o)} due</span>`;
-    return num(o.amount)>0?`<span class="duepill">Due ₹${billDue(o)} · employee to collect</span>`
+    return num(o.amount)>0?`<span class="duepill">Due ₹${billDue(o)}</span>`
       :`<span class="paidtick">${ic("check")} Manual</span>`;
   }
   if(st==="paid")return`<span class="paidtick">${ic("check")} Paid</span>`;
@@ -1643,8 +1629,8 @@ function paidTick(o){
     ?`<span class="duepill">Partial · ₹${esc(o.amount_paid||0)} paid · ₹${billDue(o)} due</span>`
     :`<span class="duepill">Bakaya ₹${billDue(o)}</span>`;
   if(st==="billed")return isOwner()
-    ?`<span class="duepill">Due ₹${billDue(o)} · employee to collect</span>`
-    :`<span class="duepill">To collect ₹${billDue(o)}</span>`;
+    ?`<span class="duepill">Due ₹${billDue(o)}</span>`
+    :`<span class="duepill">Balance ₹${billDue(o)}</span>`;
   return o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`;
 }
 /* Owner confirmation: employee collects, owner only sees Paid /
@@ -1657,9 +1643,9 @@ function paymentConfirmationHTML(o){
   const due=billDue(o),paid=num(o.amount_paid);
   const state=due<=0&&finalAmount(o)>0?"Paid":paid>0?"Partial":"Due";
   const detail=empPays.length
-    ?empPays.map(x=>`Employee collected ₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""}`).join(" · ")
-    :paid>0?`Collected ₹${paid}`:"Employee has not collected yet";
-  return`<div class="histline"><span class="k">Payment confirmation:</span> <b>${state}</b> · Final amount ₹${esc(finalAmount(o))} · Paid ₹${esc(paid)}${due>0?` · Due ₹${due}`:""}<br>${detail}</div>`;
+    ?empPays.map(x=>`₹${esc(x.amount)} ${esc(x.mode||"cash")} · ${fmtD(x.payment_date)}${x.is_bakaya?` · Bakaya ${fmtD(x.bill_date)}`:""}`).join(" · ")
+    :paid>0?`Collected ₹${paid}` :"Not collected";
+  return`<div class="histline"><span class="k">Payment:</span> <b>${state}</b> · Final amount ₹${esc(finalAmount(o))} · Paid ₹${esc(paid)}${due>0?` · Due ₹${due}`:""}<br>${detail}</div>`;
 }
 function vitalsText(o){
   const bits=[];
@@ -1752,14 +1738,14 @@ const setBillingMode=m=>lsSet("clinic_billing_mode_"+ROLE,m);
 function modeToggleHTML(){
   const m=opdMode();
   return`<div class="fuchips" id="o_modetoggle">
-    <button type="button" class="chip ${m==="parcha"?"on":""}" data-opdmode="parcha">New patient (parcha)</button>
-    <button type="button" class="chip ${m==="direct"?"on":""}" data-opdmode="direct">Direct entry (old way)</button></div>`;
+    <button type="button" class="chip ${m==="parcha"?"on":""}" data-opdmode="parcha">New patient</button>
+    <button type="button" class="chip ${m==="direct"?"on":""}" data-opdmode="direct">Direct entry</button></div>`;
 }
 function billingToggleHTML(id){
   const m=billingMode();
   return`<label>Billing</label><div class="fuchips" id="${id}">
-    <button type="button" class="chip ${m==="app"?"on":""}" data-billmode="app">App billing (fee + medicines + investigations)</button>
-    <button type="button" class="chip ${m==="manual"?"on":""}" data-billmode="manual">Manual (amount by hand, no bill)</button></div>`;
+    <button type="button" class="chip ${m==="app"?"on":""}" data-billmode="app">App billing</button>
+    <button type="button" class="chip ${m==="manual"?"on":""}" data-billmode="manual">Manual</button></div>`;
 }
 function bindBillingToggle(id){
   const box=document.getElementById(id);if(!box)return;
@@ -1815,13 +1801,13 @@ async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigatio
   return{ok:true,opd:o,med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
 }
 async function doPayment(opdId,amount,mode){
-  if(isOwner())throw new Error("Only the employee collects payment");
+  if(isOwner())throw new Error("Employee only");
   if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode});
   const o=DB.opd.find(x=>x.id===opdId);
   const billed=o.bill_total!==null&&o.bill_total!==undefined;
   const manual=o.status==="manual";
   const maxDue=manual||billed?billDue(o):feeDue(o);
-  if(amount>maxDue)throw new Error("Amount is more than the balance ₹"+maxDue);
+  if(amount>maxDue)throw new Error("Amount > balance ₹"+maxDue);
   const payment={id:uid(),opd_id:opdId,amount,mode,received_by:ROLE,payment_date:today(),
     bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
   DB.payments.push(payment);
@@ -1829,12 +1815,12 @@ async function doPayment(opdId,amount,mode){
   o.payment_mode=mode;o.fee_paid=o.amount_paid>=num(o.fee);o.status=manual?"manual":billed?billStatus(o):"waiting";
   saveDemo();return{ok:true,payment,due:manual||billed?billDue(o):feeDue(o),status:o.status};
 }
-/* Direct entry (old way): full entry in one go. Employee is always
+/* Direct entry: full entry in one go. Employee is always
    manual; owner chooses app billing or manual. */
 async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,opts={}){
   if(!DEMO)return api("direct_entry",{row,items:picked.map(p=>({medicine_id:p.mid,qty:p.qty,dose:p.dose||"",days:p.days||0})),
     investigations,complaint,diagnosis,follow_up_date:followUp||"",
-    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,manual_total:opts.manualTotal||0,payment_mode:opts.paymentMode||"cash"});
+    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,manual_total:opts.manualTotal||0,discount_percent:opts.discountPercent||0,payment_mode:opts.paymentMode||"cash"});
   const appBilling=opts.billingMode==="app";
   const date=row.date||today();
   const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
@@ -1860,7 +1846,11 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
       else DB.investigations.push({id:uid(),name:inv.name,price:inv.price,created_at:new Date().toISOString()});
     }
     rec.investigations=investigations;
-    rec.bill_total=Math.round((rec.fee+medTotal+invTotal)*100)/100;
+    const billingAmt=Math.round((rec.fee+medTotal+invTotal)*100)/100;
+    const discPct=[0,10,15,20].includes(num(opts.discountPercent))?num(opts.discountPercent):0;
+    rec.billing_amount=billingAmt;rec.discount_percent=discPct;
+    rec.discount_amount=Math.round(billingAmt*discPct)/100;
+    rec.bill_total=Math.round((billingAmt-rec.discount_amount)*100)/100;
     // Owner bill only: paid stays 0 until employee collects.
     // Employee direct: paid now, rest bakaya.
     const paidNow=isOwner()?0:Math.min(received,rec.bill_total);
@@ -1874,7 +1864,12 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
   rec.investigations=isOwner()?investigations.map(i=>({name:i.name,price:null})):[];
   rec.status="manual";
   if(isOwner()){rec.amount_paid=0;rec.amount=received;rec.payment_mode=""}
-  else{const total=Math.max(received,num(opts.manualTotal));rec.amount_paid=received;rec.amount=total;
+  else{const billingAmt=num(opts.manualTotal);
+    const discPct=[0,10,15,20].includes(num(opts.discountPercent))?num(opts.discountPercent):0;
+    rec.billing_amount=billingAmt;rec.discount_percent=discPct;
+    rec.discount_amount=Math.round(billingAmt*discPct)/100;
+    const total=Math.round((billingAmt-rec.discount_amount)*100)/100;
+    rec.amount_paid=received;rec.amount=total;
     if(received>0){rec.payment_mode=opts.paymentMode||"cash";
       DB.payments.push({id:uid(),opd_id:rec.id,amount:received,mode:rec.payment_mode,received_by:ROLE,
         payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()})}}
@@ -1883,7 +1878,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
 }
 
 function paymentModal(o){
-  if(isOwner())return toast("Only the employee collects payment — Paid confirmation will show here");
+  if(isOwner())return toast("Employee only");
   const billed=o.bill_total!==null&&o.bill_total!==undefined;
   const manual=o.status==="manual";
   const due=manual||billed?billDue(o):feeDue(o);
@@ -1895,20 +1890,19 @@ function paymentModal(o){
       :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} · <span class="k">Balance:</span> <b>₹${due}</b></div>`}
     <label>Amount received (₹)</label><input id="pay_amt" type="number" step="any" min="0" value="${due}">
     <label>Payment mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
-    <p class="note">Less than the balance is fine — the rest stays in bakaya.</p>
     <button class="btn" id="pay_save">${ic("check")} Save payment</button>
     <button class="btn sec" id="pay_cancel">Cancel</button>`);
   el.querySelector("#pay_cancel").onclick=()=>{el.remove();captureBaseline()};
   el.querySelector("#pay_save").onclick=async()=>{
     const amount=num(el.querySelector("#pay_amt").value),mode=el.querySelector("#pay_mode").value;
-    if(amount<=0)return toast("Enter the amount received");
-    if(amount>due)return toast("Amount is more than the balance ₹"+due);
+    if(amount<=0)return toast("Amount required");
+    if(amount>due)return toast("Amount > balance ₹"+due);
     const btn=el.querySelector("#pay_save");btn.disabled=true;btn.textContent="Saving…";
     try{
       const r=await doPayment(o.id,amount,mode);
       await audit("payment",`${o.patient_name} ₹${amount} ${mode}`+(r.payment?.is_bakaya?` — bakaya of ${fmtD(o.date)} bill received`:"")+(r.due>0?` · bakaya ₹${r.due} left`:" · fully paid"));
       await refreshData();el.remove();
-      toast(r.due>0?`₹${amount} received — bakaya ₹${r.due} left`:"✓ Payment complete — bill paid");
+      toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid");
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save payment";toast("Could not save: "+e.message)}
   };
@@ -1916,7 +1910,7 @@ function paymentModal(o){
 function intakeFieldsHTML(){
   /* Parcha format: patient name, address, mobile, vitals, weight. */
   return`<label>Patient name *</label><input id="o_name">
-    <label>Address</label><input id="o_address" placeholder="Village / area">
+    <label>Address</label><input id="o_address" placeholder="Address">
     <label>Mobile number</label><input id="o_mobile" type="tel" inputmode="numeric" maxlength="10">
     <div id="o_hist" class="note" style="margin-top:6px"></div>
     <div class="grid2"><div><label>Age</label><input id="o_age" type="number" step="any" min="0"></div>
@@ -1928,8 +1922,8 @@ function intakeFieldsHTML(){
     <div><label>SpO2</label><input id="o_spo2" placeholder="98%"></div></div>
     <label>Weight</label><input id="o_weight" placeholder="60 kg">
     <label>Date</label><input id="o_date" type="date" value="${today()}" max="${today()}">
-    ${isOwner()?`<p class="note">Fee ₹${opdFee()} employee will collect with the final amount. You only make the prescription/bill.</p>`
-      :`<label class="checkline"><input type="checkbox" id="o_fee_paid"> Fee ₹${opdFee()} received (paid)</label>
+    ${isOwner()?`<p class="note">Fee: ₹${opdFee()}</p>`
+      :`<label class="checkline"><input type="checkbox" id="o_fee_paid"> Fee ₹${opdFee()} received</label>
     <label>Fee payment mode</label><select id="o_fee_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>`}`;
 }
 function readIntake(){
@@ -1946,30 +1940,37 @@ function directFieldsHTML(){
     <label>Mobile number</label><input id="d_mobile" type="tel" inputmode="numeric" maxlength="10">
     <div id="d_hist" class="note" style="margin-top:6px"></div>
     <label>Date</label><input id="d_date" type="date" value="${today()}" max="${today()}">
-    <label>Complaint</label><textarea id="d_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
-    <label>Diagnosis</label><textarea id="d_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
+    <label>Complaint</label><textarea id="d_complaint" class="bigtext" rows="4" placeholder="Complaint"></textarea>
+    <label>Diagnosis</label><textarea id="d_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis"></textarea>
     <label>Medicines given</label><div id="d_rows"></div>
     <button class="btn sec" id="d_add" type="button">+ Add medicine</button>
-    ${isOwner()?`<label>Investigations advised</label><div id="d_invrows"></div>
+    ${isOwner()?`<label>Investigations</label><div id="d_invrows"></div>
     <button class="btn sec" id="d_invadd" type="button">+ Add investigation</button>`:""}
     ${billingToggleHTML("d_billmode")}
-    <div id="d_total_box" class="histline" style="margin-top:8px"></div>
+    ${isOwner()?`<div id="d_total_box" class="histline" style="margin-top:8px"></div>
     <div class="grid2" id="d_amt_wrap">
-    <div id="d_total_wrap"><label>Billing amount — amount to be paid (₹)</label><input id="d_total" type="number" step="any" min="0" placeholder="Full amount"></div>
-    ${isOwner()?`<div><label>Final amount employee will collect (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="Manual only"></div>`
-    :`<div><label>Received amount (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="Received now"></div>
-    <div><label>Payment mode</label><select id="d_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div>`}</div>
-    <div id="d_bakaya_box" class="histline"></div>
-    <label>Follow-up date (when to call the patient back)</label><input id="d_fu" type="date">
-    <label>Prescription photo (optional)</label>
+    <div id="d_total_wrap"><label>Billing amount (₹)</label><input id="d_total" type="number" step="any" min="0" placeholder="₹"></div>
+    <div><label>Final amount (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="₹"></div></div>
+    <div id="d_bakaya_box" class="histline"></div>`
+    :`<div class="grid2">
+    <div><label>Billing amount (₹)</label><div id="d_total_box" class="histline"></div>
+    <div id="d_total_wrap"><input id="d_total" type="number" step="any" min="0" placeholder="₹"></div></div>
+    <div><label>Discount</label><div class="fuchips" id="d_discount">
+    ${[0,10,15,20].map(x=>`<button type="button" class="chip ${x===0?"on":""}" data-discount="${x}">${x}%</button>`).join("")}</div></div></div>
+    <div id="d_final_box" class="histline"></div>
+    <div class="grid2">
+    <div><label>Received amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
+    <input id="d_amt" type="number" step="any" min="0" placeholder="₹" style="flex:1">
+    <button type="button" class="btn sec small" id="d_same">Same</button></div></div>
+    <div><label>Payment mode</label><select id="d_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>
+    <div id="d_bakaya_box" class="histline"></div>`}
+    <label>Follow-up date</label><input id="d_fu" type="date">
+    <label>Prescription photo</label>
     <div class="photopick"><button type="button" class="btn sec" id="d_photo_camera">${ic("cam")} Take photo</button>
     <button type="button" class="btn sec" id="d_photo_gallery">Choose from gallery</button></div>
     <input class="hidden" id="d_photo_camera_file" type="file" accept="image/*" capture="environment">
     <input class="hidden" id="d_photo_gallery_file" type="file" accept="image/*">
     <div id="d_photo_prev"></div>
-    <p class="note">${isOwner()
-      ?"App billing makes fee + medicines + investigations bill; employee collects the final amount and Paid confirmation shows to you. Manual: write the final amount, employee collects it. Stock deducts either way."
-      :"App billing: total = fee + medicines. Paid amount now, rest stays bakaya. Manual: write total and paid, rest bakaya. Stock deducts."}</p>
     <button class="btn" id="d_save">Save direct entry</button>`;
 }
 function counterCard(o){
@@ -1984,13 +1985,13 @@ function counterCard(o){
     <span class="note">· ${fmtD(o.date)}${o.mobile?" · "+esc(o.mobile):""}</span></div>
     <div>${manual&&due<=0?`<span class="paidtick">${ic("check")} Prescription ready</span>`:paidTick(o)}</div></div>
     ${visitLineHTML(o)}
-    ${meds.length?`<div class="histline"><span class="k">Medicines to give:</span><br>${meds.map(i=>esc(opdItemText(i))+(num(i.short)>0?` <b style="color:var(--red)">(${esc(i.short)} short in stock)</b>`:"")).join("<br>")}</div>`:""}
-    ${invs.length?`<div class="histline"><span class="k">Investigations advised:</span> ${invs.map(i=>esc(i.name)).join("; ")}</div>`:""}
+    ${meds.length?`<div class="histline"><span class="k">Medicines:</span><br>${meds.map(i=>esc(opdItemText(i))+(num(i.short)>0?` <b style="color:var(--red)">(${esc(i.short)} short)</b>`:"")).join("<br>")}</div>`:""}
+    ${invs.length?`<div class="histline"><span class="k">Investigations:</span> ${invs.map(i=>esc(i.name)).join("; ")}</div>`:""}
     ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
     ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
-    ${billed?`<div class="histline"><span class="k">Bill total:</span> <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${due>0?` · <span class="k">To collect:</span> <b>₹${due}</b>`:""}</div>`
-      :manual?`<div class="histline">Doctor prescription ready — give the medicines above.${due>0?` <span class="k">Final amount to collect:</span> <b>₹${due}</b>`:""}</div>`
-      :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"} · Waiting for doctor</div>`}
+    ${billed?`<div class="histline"><span class="k">Bill total:</span> <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${due>0?` · <span class="k">Balance:</span> <b>₹${due}</b>`:""}</div>`
+      :manual?`<div class="histline">Prescription ready.${due>0?` <span class="k">Final amount:</span> <b>₹${due}</b>`:""}</div>`
+      :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"} · Waiting</div>`}
     ${due>0?`<div class="rowbtns"><button class="btn small" data-collect="${esc(o.id)}">${ic("check")} Collect ₹${due}</button></div>`:""}
   </div>`;
 }
@@ -2007,7 +2008,7 @@ function queueCard(o){
     ${parchaLines(o)}
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"paid":"unpaid"} · <span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
-    <div class="rowbtns"><button class="btn small" data-queue-open="${esc(o.id)}">${ic("opd")} See patient — add complaint, medicines, make bill</button></div>
+    <div class="rowbtns"><button class="btn small" data-queue-open="${esc(o.id)}">${ic("opd")} Open</button></div>
   </div>`;
 }
 function finalizeModal(o){
@@ -2016,14 +2017,14 @@ function finalizeModal(o){
     ${parchaLines(o)}
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"}</div>
-    <label>Complaint</label><textarea id="q_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
-    <label>Diagnosis</label><textarea id="q_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
+    <label>Complaint</label><textarea id="q_complaint" class="bigtext" rows="4" placeholder="Complaint"></textarea>
+    <label>Diagnosis</label><textarea id="q_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis"></textarea>
     <label>Medicines given</label><div id="q_rows"></div>
     <button class="btn sec" id="q_add" type="button">+ Add medicine</button>
-    <label>Investigations advised</label><div id="q_invrows"></div>
+    <label>Investigations</label><div id="q_invrows"></div>
     <button class="btn sec" id="q_invadd" type="button">+ Add investigation</button>
     <label>Follow-up date</label><input id="q_fu" type="date">
-    <label>Prescription photo (optional)</label>
+    <label>Prescription photo</label>
     <div class="photopick"><button type="button" class="btn sec" id="q_photo_camera">${ic("cam")} Take photo</button>
     <button type="button" class="btn sec" id="q_photo_gallery">Choose from gallery</button></div>
     <input class="hidden" id="q_photo_camera_file" type="file" accept="image/*" capture="environment">
@@ -2031,9 +2032,9 @@ function finalizeModal(o){
     <div id="q_photo_prev"></div>
     ${billingToggleHTML("q_billmode")}
     <div id="q_manual_amt" style="display:none">
-    <label>Final amount employee will collect (₹)</label><input id="q_amt" type="number" step="any" min="0" placeholder="Patient will pay this to employee"></div>
-    <p class="note" id="q_billnote">Bill = fee ₹${esc(o.fee)} + medicine price + investigation price. The employee will see only the total to collect.</p>
-    <button class="btn" id="q_save">OK — make bill</button>
+    <label>Final amount (₹)</label><input id="q_amt" type="number" step="any" min="0" placeholder="₹"></div>
+    <p class="note" id="q_billnote">Fee: ₹${esc(o.fee)}</p>
+    <button class="btn" id="q_save">Save bill</button>
     <button class="btn sec" id="q_cancel">Cancel</button>`);
   const rowsEl=el.querySelector("#q_rows");
   buildOpdMedRow(rowsEl);
@@ -2044,18 +2045,16 @@ function finalizeModal(o){
   el.querySelectorAll(".bigtext").forEach(t=>{t.addEventListener("input",()=>autoGrow(t));autoGrow(t)});
   const syncBillMode=()=>{const manual=billingMode()==="manual";
     el.querySelector("#q_manual_amt").style.display=manual?"":"none";
-    el.querySelector("#q_billnote").textContent=manual
-      ?"Manual: no bill will be made. Write the final amount — employee will collect it and Paid confirmation will show to you. Stock will still deduct."
-      :"Bill = fee ₹"+o.fee+" + medicine price + investigation price. Employee will collect the final amount; Paid confirmation will show to you.";
-    el.querySelector("#q_save").textContent=manual?"OK — save manual entry":"OK — make bill";};
+    el.querySelector("#q_billnote").textContent=manual?"Manual":"Fee: ₹"+o.fee;
+    el.querySelector("#q_save").textContent=manual?"Save":"Save bill";};
   bindBillingToggle("q_billmode");
   el.querySelectorAll("[data-billmode]").forEach(c=>c.addEventListener("click",syncBillMode));
   syncBillMode();
   let selectedPhoto=null;
   const choose=async file=>{if(!file)return;
     try{selectedPhoto=await compressPrescriptionPhoto(file);
-      el.querySelector("#q_photo_prev").innerHTML='<p class="note"><b>Prescription photo ready</b></p>';
-    }catch(e){toast("Photo was not selected — please try again")}};
+      el.querySelector("#q_photo_prev").innerHTML='<p class="note"><b>Photo ready</b></p>';
+    }catch(e){toast("Photo error")}};
   el.querySelector("#q_photo_camera").onclick=()=>el.querySelector("#q_photo_camera_file").click();
   el.querySelector("#q_photo_gallery").onclick=()=>el.querySelector("#q_photo_gallery_file").click();
   el.querySelector("#q_photo_camera_file").onchange=e=>choose(e.target.files[0]);
@@ -2082,10 +2081,9 @@ function finalizeModal(o){
         ?`${o.patient_name} manual entry ₹${r.opd.amount}`
         :`${o.patient_name} bill ₹${r.opd.bill_total} (fee ₹${o.fee} + medicines ₹${r.med_total} + investigations ₹${r.inv_total||0})`);
       await refreshData();el.remove();
-      toast(manual?`Prescription sent — employee will collect ₹${billDue(r.opd)}`
-        :`Bill ready: employee will collect ₹${billDue(r.opd)}`+(r.price_missing?` — ${r.price_missing} batch price not set, counted ₹0`:"")+photoNote);
+      toast(manual?`Saved · ₹${billDue(r.opd)}`:`Bill ₹${billDue(r.opd)}`+(r.price_missing?` · Price missing: ${r.price_missing}`:"")+photoNote);
       render();
-    }catch(e){btn.disabled=false;btn.textContent=billingMode()==="manual"?"OK — save manual entry":"OK — make bill";toast("Could not save: "+e.message)}
+    }catch(e){btn.disabled=false;btn.textContent=billingMode()==="manual"?"Save":"Save bill";toast("Could not save: "+e.message)}
   };
 }
 function bindDirectEntry(){
@@ -2099,21 +2097,29 @@ function bindDirectEntry(){
     $("#d_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
   }
   bindBillingToggle("d_billmode");
-  let dPreviewTotal=null,dPreviewTimer=null,dPreviewError="",dPriceMissing=0,dPreviewSeq=0;
+  let dPreviewTotal=null,dPreviewTimer=null,dPreviewError="",dPriceMissing=0,dPreviewSeq=0,dDiscount=0;
   const dPaid=()=>isOwner()?0:num($("#d_amt")?.value);
+  const dBilling=()=>billingMode()==="manual"?num($("#d_total")?.value):dPreviewTotal;
+  const dFinal=()=>{const b=dBilling();return b===null||b===undefined?null:Math.round(b*(100-dDiscount))/100};
   const paintDBakaya=()=>{
     const manual=billingMode()==="manual";
-    const total=manual?(isOwner()?num($("#d_amt")?.value):num($("#d_total")?.value)):dPreviewTotal;
-    $("#d_total_wrap").style.display=manual&&!isOwner()?"":"none";
-    $("#d_amt_wrap").style.display="";
-    $("#d_total_box").innerHTML=manual?""
-      :(dPreviewError?`<b style="color:var(--red)">Billing amount nahi ban paya: ${esc(dPreviewError)}</b>`
-        :total===null?`<span class="k">Billing amount:</span> medicine select karke quantity dalo, amount apne aap aayega`
-        :`<span class="k">Billing amount (amount to be paid, fee + medicines):</span> <b>₹${total}</b>${dPriceMissing?` <b style="color:var(--red)">(${dPriceMissing} batch price set nahi hai, ₹0 gina gaya)</b>`:""}`);
-    const paid=dPaid();
-    $("#d_bakaya_box").innerHTML=(total!==null&&total!==undefined&&!isOwner())
-      ?`<span class="k">Billing amount:</span> ₹${total} · <span class="k">Received amount:</span> ₹${paid} · <span class="k">Bakaya:</span> <b style="color:${total-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((total-paid)*100)/100)}</b>${paid>total?` <b style="color:var(--red)">Received amount billing amount se zyada hai</b>`:""}`:"";
+    const total=dBilling(),final=dFinal(),paid=dPaid();
+    if($("#d_total_wrap"))$("#d_total_wrap").style.display=manual&&!isOwner()?"":"none";
+    $("#d_total_box").innerHTML=manual?(isOwner()?"":`<b>₹${total}</b>`)
+      :(dPreviewError?`<b style="color:var(--red)">Error: ${esc(dPreviewError)}</b>`
+        :total===null?`<b>—</b>`
+        :`<b>₹${total}</b>${dPriceMissing?` <b style="color:var(--red)">(Price missing: ${dPriceMissing})</b>`:""}`);
+    if($("#d_final_box"))$("#d_final_box").innerHTML=
+      `<span class="k">Final amount:</span> <b>${final===null?"—":"₹"+final}</b>`
+      +(dDiscount&&total!==null?` · <span class="k">Discount:</span> ₹${Math.round(total*dDiscount)/100}`:"");
+    $("#d_bakaya_box").innerHTML=(final!==null&&!isOwner())
+      ?`<span class="k">Bakaya:</span> <b style="color:${final-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((final-paid)*100)/100)}</b>${paid>final?` <b style="color:var(--red)">Received > Final</b>`:""}`:"";
   };
+  $$("#d_discount [data-discount]").forEach(c=>c.onclick=()=>{
+    dDiscount=num(c.dataset.discount);
+    $$("#d_discount [data-discount]").forEach(x=>x.classList.toggle("on",x===c));
+    paintDBakaya();});
+  if($("#d_same"))$("#d_same").onclick=()=>{const f=dFinal();if(f!==null){$("#d_amt").value=f;paintDBakaya()}};
   const refreshDPreview=()=>{
     if(billingMode()!=="app"){paintDBakaya();return}
     clearTimeout(dPreviewTimer);
@@ -2134,7 +2140,7 @@ function bindDirectEntry(){
           if(seq!==dPreviewSeq)return;
           dPreviewTotal=num(r.total);dPriceMissing=num(r.price_missing);dPreviewError=""}
       }catch(e){if(seq!==dPreviewSeq)return;dPreviewTotal=null;dPriceMissing=0;
-        dPreviewError=e.message||"server se total nahi aaya"}
+        dPreviewError=e.message||"Error"}
       paintDBakaya();
     },250);
   };
@@ -2154,9 +2160,9 @@ function bindDirectEntry(){
     const local=localVisitInfo(v);
     const paint=info=>{
       if(normMobile($("#d_mobile").value)!==normMobile(v))return;
-      box.innerHTML=(isOwner()&&prev.length?`Returning patient: <b>${esc(prev[prev.length-1].patient_name)}</b><br>`:"")
+      box.innerHTML=(isOwner()&&prev.length?`Patient: <b>${esc(prev[prev.length-1].patient_name)}</b><br>`:"")
         +visitInfoText(info)
-        +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b>`:"");
+        +(dueTotal>0?`<br><b style="color:var(--red)">Bakaya: ₹${dueTotal}</b>`:"");
     };
     paint(isOwner()||DEMO?local:{visit_count:null});
     clearTimeout(dVisitTimer);
@@ -2166,15 +2172,15 @@ function bindDirectEntry(){
   let selectedPhoto=null;
   const choose=async file=>{if(!file)return;
     try{selectedPhoto=await compressPrescriptionPhoto(file);
-      $("#d_photo_prev").innerHTML='<p class="note"><b>Prescription photo ready</b></p>';
-    }catch(e){toast("Photo was not selected — please try again")}};
+      $("#d_photo_prev").innerHTML='<p class="note"><b>Photo ready</b></p>';
+    }catch(e){toast("Photo error")}};
   $("#d_photo_camera").onclick=()=>$("#d_photo_camera_file").click();
   $("#d_photo_gallery").onclick=()=>$("#d_photo_gallery_file").click();
   $("#d_photo_camera_file").onchange=e=>choose(e.target.files[0]);
   $("#d_photo_gallery_file").onchange=e=>choose(e.target.files[0]);
   $("#d_save").onclick=async()=>{
     const name=$("#d_name").value.trim();
-    if(!name)return toast("Patient name is required");
+    if(!name)return toast("Name required");
     const {picked,error}=readOpdMedRows(rowsEl);
     if(error)return toast(error);
     let invPicked=[];
@@ -2185,23 +2191,23 @@ function bindDirectEntry(){
       const manual=billingMode()==="manual";
       const paidAmt=num($("#d_amt").value);
       const manualTotal=isOwner()?paidAmt:num($("#d_total").value);
-      if(manual&&!isOwner()&&paidAmt>manualTotal){btn.disabled=false;btn.textContent="Save direct entry";return toast("Paid amount total se zyada hai")}
-      if(!manual&&!isOwner()&&dPreviewTotal!==null&&paidAmt>dPreviewTotal){btn.disabled=false;btn.textContent="Save direct entry";return toast("Paid amount total ₹"+dPreviewTotal+" se zyada hai")}
+      const finalAmt=dFinal();
+      if(!isOwner()&&finalAmt!==null&&paidAmt>finalAmt){btn.disabled=false;btn.textContent="Save direct entry";return toast("Received > Final amount ₹"+finalAmt)}
       const r=await doDirect(row,picked,$("#d_complaint").value.trim(),$("#d_diagnosis").value.trim(),
         $("#d_fu").value||"",invPicked,
-        {billingMode:manual?"manual":"app",amountReceived:paidAmt,manualTotal,paymentMode:isOwner()?"cash":$("#d_pay_mode").value});
+        {billingMode:manual?"manual":"app",amountReceived:paidAmt,manualTotal,discountPercent:isOwner()?0:dDiscount,paymentMode:isOwner()?"cash":$("#d_pay_mode").value});
       let photoNote="";
       if(selectedPhoto){
         try{await uploadPrescriptionPhoto(selectedPhoto.blob,r.opd.id,row.date)}
         catch(e){photoNote=" — photo could not be uploaded"}
       }
       await audit(manual?"opd-manual":"bill",manual
-        ?`${name} direct manual entry total ₹${isOwner()?num($("#d_amt").value):num($("#d_total").value)} paid ₹${isOwner()?0:num($("#d_amt").value)}`
-        :`${name} direct bill ₹${r.opd.bill_total} paid ₹${isOwner()?0:num($("#d_amt").value)}`);
+        ?`${name} direct manual billing ₹${isOwner()?num($("#d_amt").value):num($("#d_total").value)} discount ${isOwner()?0:dDiscount}% final ₹${r.opd.amount} paid ₹${isOwner()?0:num($("#d_amt").value)}`
+        :`${name} direct billing ₹${r.billing_amount??r.opd.bill_total} discount ${isOwner()?0:dDiscount}% final ₹${r.opd.bill_total} paid ₹${isOwner()?0:num($("#d_amt").value)}`);
       await refreshData();clearDraft("opd");
-      toast((manual?(isOwner()?`Direct entry saved — serial ${r.opd.serial_no}, employee will collect ₹${billDue(r.opd)}`
-          :`Direct entry saved — serial ${r.opd.serial_no}, paid ₹${num($("#d_amt").value)}, bakaya ₹${Math.max(0,num($("#d_total").value)-num($("#d_amt").value))}`)
-        :`Patient saved — serial ${r.opd.serial_no}, bill ₹${r.opd.bill_total}, employee will collect`+(r.price_missing?` (${r.price_missing} batch price not set, counted ₹0)`:"")+photoNote)
+      toast((manual?(isOwner()?`Saved · Serial ${r.opd.serial_no}, ₹${billDue(r.opd)}`
+          :`Saved · Serial ${r.opd.serial_no}, paid ₹${num($("#d_amt").value)}, bakaya ₹${Math.max(0,Math.round(((dFinal()||0)-num($("#d_amt").value))*100)/100)}`)
+        :`Saved · Serial ${r.opd.serial_no}, bill ₹${r.opd.bill_total}, `+(r.price_missing?` (${r.price_missing} Price missing)`:"")+photoNote)
         +(r.visit_count?` · ${ordinal(r.visit_no||r.visit_count)} visit`:""));
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save direct entry";toast("Could not save: "+e.message)}
@@ -2222,18 +2228,17 @@ function vOPD(){
   $("#view").innerHTML=`
   ${isOwner()?fuCard():""}
   ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.total}</div><div class="l">Today's collection · ${DB.opd.filter(o=>o.date===t).length} patients<br>Today's bills ₹${coll.todayBill} · Bakaya received ₹${coll.bakaya}</div></div>
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthCollection(month)}</div><div class="l">This month's collection</div></div></div>
-  <div class="card"><h2>${ic("opd")} New patients waiting (${waiting.length})</h2><button class="btn sec small" data-refresh="1">Refresh list</button>
-    ${waiting.length?waiting.map(queueCard).join(""):'<p class="note">No patient is waiting. Employee entries appear here with serial number.</p>'}</div>
-  <div class="card"><h2>${ic("bill")} Payment confirmation (${confirmations.length})</h2>
-    <p class="note">Employee collects the money. Refresh to see Paid confirmation as soon as the patient pays the final amount.</p>
-    <button class="btn sec small" data-refresh="1">Refresh confirmation</button>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.total}</div><div class="l">Collection · ${DB.opd.filter(o=>o.date===t).length} patients<br>Today's bills ₹${coll.todayBill} · Bakaya received ₹${coll.bakaya}</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthCollection(month)}</div><div class="l">Month collection</div></div></div>
+  <div class="card"><h2>${ic("opd")} Waiting (${waiting.length})</h2><button class="btn sec small" data-refresh="1">Refresh list</button>
+    ${waiting.length?waiting.map(queueCard).join(""):'<p class="note">0</p>'}</div>
+  <div class="card"><h2>${ic("bill")} Payments (${confirmations.length})</h2>
+    <button class="btn sec small" data-refresh="1">Refresh</button>
     ${confirmations.length?confirmations.map(o=>`<div class="histcard"><div class="top">
       <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${o.mobile?esc(o.mobile)+" · ":""}Bill of ${fmtD(o.date)}</span></div>
       <div>${paidTick(o)}</div></div>
       ${paymentConfirmationHTML(o)}</div>`).join("")
-      :'<p class="note">No bill today and no bakaya pending.</p>'}</div>`:""}
+      :'<p class="note">₹0</p>'}</div>`:""}
   <div class="card"><h2>${ic("bill")} Bakaya</h2>
     ${bakaya.length?bakaya.map(o=>{const due=billDue(o);
       return`<div class="histcard"><div class="top">
@@ -2244,35 +2249,34 @@ function vOPD(){
     ${modeToggleHTML()}
     <div id="o_parcha_section" style="display:${opdMode()==="parcha"?"":"none"}">
     ${intakeFieldsHTML()}
-    ${isOwner()?`<label>Complaint</label><textarea id="o_complaint" class="bigtext" rows="4" placeholder="e.g. Fever and cough for 3 days"></textarea>
-    <label>Diagnosis</label><textarea id="o_diagnosis" class="bigtext" rows="4" placeholder="e.g. Viral fever"></textarea>
+    ${isOwner()?`<label>Complaint</label><textarea id="o_complaint" class="bigtext" rows="4" placeholder="Complaint"></textarea>
+    <label>Diagnosis</label><textarea id="o_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis"></textarea>
     <label>Medicines given</label><div id="o_rows"></div>
     <button class="btn sec" id="o_add" type="button">+ Add medicine</button>
-    <label>Investigations advised</label><div id="o_invrows"></div>
+    <label>Investigations</label><div id="o_invrows"></div>
     <button class="btn sec" id="o_invadd" type="button">+ Add investigation</button>
     ${billingToggleHTML("o_billmode")}
-    <div id="o_manual_amt" style="display:none"><label>Final amount employee will collect (₹)</label><input id="o_amt" type="number" step="any" min="0" placeholder="Manual only — patient pays employee"></div>
-    <p class="note">You do not collect money. Employee collects fee + final amount; Paid confirmation shows above after refresh.</p>
-    <label>Follow-up date (when to call the patient back)</label>
+    <div id="o_manual_amt" style="display:none"><label>Final amount (₹)</label><input id="o_amt" type="number" step="any" min="0" placeholder="₹"></div>
+    <label>Follow-up date</label>
     <div class="fuchips" id="o_fuchips">
       ${[[3,"3 days"],[5,"5 days"],[7,"7 days"],[15,"15 days"],[30,"1 month"]].map(([n,l])=>`<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
       <button type="button" class="chip" data-fu="0">No follow-up</button>
     </div>
     <input id="o_fu" type="date">
-    <label>Prescription photo (optional)</label>
+    <label>Prescription photo</label>
     <div class="photopick"><button type="button" class="btn sec" id="o_photo_camera">${ic("cam")} Take photo</button>
     <button type="button" class="btn sec" id="o_photo_gallery">Choose from gallery</button></div>
     <input class="hidden" id="o_photo_camera_file" type="file" accept="image/*" capture="environment">
     <input class="hidden" id="o_photo_gallery_file" type="file" accept="image/*">
     <div id="o_photo_prev"></div>`
-    :`<p class="note">Fill the patient details and vitals, tick the fee if received, and save. The patient will appear in the owner's list with a serial number. After the doctor makes the prescription/bill, the medicines to give and the amount to collect will show below — tap Refresh bills.</p>`}
-    <button class="btn" id="o_save">${isOwner()?"Save patient + make bill":"OK — send to owner"}</button></div>
+    :""}
+    <button class="btn" id="o_save">${isOwner()?"Save patient + make bill":"Save"}</button></div>
     <div id="o_direct_section" style="display:${opdMode()==="direct"?"":"none"}">
     ${directFieldsHTML()}</div></div>
-  ${!isOwner()?`<div class="card"><h2>${ic("bill")} Prescription / bills to collect</h2><button class="btn sec small" data-refresh="1">Refresh bills</button>
-    ${counterList.length?counterList.map(counterCard).join(""):'<p class="note">No prescription yet. Medicines and the amount to collect appear here after the doctor sees the patient. Tap Refresh bills.</p>'}</div>`:""}
+  ${!isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2><button class="btn sec small" data-refresh="1">Refresh bills</button>
+    ${counterList.length?counterList.map(counterCard).join(""):'<p class="note">0</p>'}</div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("search")} Patient history</h2>
-    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Search by name, mobile number or complaint"></div>
+    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Search"></div>
     <div id="o_list"></div></div>`:""}`;
   /* returning patient / old bakaya on mobile */
   let oVisitTimer=null;
@@ -2286,14 +2290,14 @@ function vOPD(){
       if(normMobile($("#o_mobile").value)!==normMobile(v))return;
       if(isOwner()){
         const last=prev[prev.length-1];
-        box.innerHTML=(prev.length?`Returning patient: <b>${esc(last.patient_name)}</b><br>`:"")
+        box.innerHTML=(prev.length?`Patient: <b>${esc(last.patient_name)}</b><br>`:"")
           +visitInfoText(info)
           +(prev.length&&last.complaint?` · Last complaint: ${esc(last.complaint)}`:"")
           +(prev.length&&last.diagnosis?` · Diagnosis: ${esc(last.diagnosis)}`:"")
-          +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")})`:"");
+          +(dueTotal>0?`<br><b style="color:var(--red)">Bakaya: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")})`:"");
       }else{
         box.innerHTML=visitInfoText(info)
-          +(dueTotal>0?`<br><b style="color:var(--red)">Old bakaya due: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")}) — collect from Bills list below.`:"");
+          +(dueTotal>0?`<br><b style="color:var(--red)">Bakaya: ₹${dueTotal}</b> (${dueRows.map(o=>fmtD(o.date)+" ₹"+billDue(o)).join(", ")})`:"");
       }
     };
     paint(isOwner()||DEMO?localVisitInfo(v):{visit_count:null});
@@ -2320,15 +2324,15 @@ function vOPD(){
   if(!isOwner()){
     $("#o_save").onclick=async()=>{
       const row=readIntake();
-      if(!row.patient_name)return toast("Patient name is required");
+      if(!row.patient_name)return toast("Name required");
       const btn=$("#o_save");btn.disabled=true;btn.textContent="Saving…";
       try{
         const r=await doIntake(row,$("#o_fee_paid").checked,$("#o_fee_mode").value);
         await audit("opd-intake",`${row.patient_name} serial ${r.opd.serial_no} fee ₹${r.opd.fee} ${r.opd.fee_paid?"paid":"unpaid"}`);
         await refreshData();clearDraft("opd");
-        toast(`Patient sent — serial number ${r.opd.serial_no}`+(r.visit_count?` · ${ordinal(r.visit_no||r.visit_count)} visit`:""));
+        toast(`Serial ${r.opd.serial_no}`+(r.visit_count?` · ${ordinal(r.visit_no||r.visit_count)} visit`:""));
         render();
-      }catch(e){btn.disabled=false;btn.textContent="OK — send to owner";toast("Could not save: "+e.message)}
+      }catch(e){btn.disabled=false;btn.textContent="Save";toast("Could not save: "+e.message)}
     };
     return;
   }
@@ -2363,10 +2367,10 @@ function vOPD(){
     $("#o_photo_prev").innerHTML="";
     const d=readDraft("opd");if(d&&d.photo){delete d.photo;writeDraft("opd",d)}};
   const showPhotoPreview=(made,url)=>{
-    $("#o_photo_prev").innerHTML=`<div class="photoprev"><img src="${url}" alt="Prescription photo preview"><div><b>Prescription photo ready</b><div class="note">${made.width}×${made.height}px · ${Math.max(1,Math.round(made.blob.size/1024))} KB JPEG</div><button type="button" class="btn danger small" id="o_photo_remove" style="margin-top:7px">Remove photo</button></div></div>`;
+    $("#o_photo_prev").innerHTML=`<div class="photoprev"><img src="${url}" alt="Prescription photo preview"><div><b>Photo ready</b><div class="note">${made.width}×${made.height}px · ${Math.max(1,Math.round(made.blob.size/1024))} KB JPEG</div><button type="button" class="btn danger small" id="o_photo_remove" style="margin-top:7px">Remove photo</button></div></div>`;
     $("#o_photo_remove").onclick=clearPhoto};
   const choosePhoto=async file=>{if(!file)return;
-    $("#o_photo_prev").innerHTML='<p class="note">Preparing photo…</p>';
+    $("#o_photo_prev").innerHTML='<p class="note">Photo…</p>';
     try{const made=await compressPrescriptionPhoto(file);
       if(selectedPhotoUrl&&selectedPhotoUrl.startsWith("blob:"))URL.revokeObjectURL(selectedPhotoUrl);
       selectedPhoto=made;selectedPhotoUrl=URL.createObjectURL(made.blob);
@@ -2374,7 +2378,7 @@ function vOPD(){
       try{const dataUrl=await blobToDataUrl(made.blob);
         const d=readDraft("opd")||{fields:{}};d.photo={dataUrl,width:made.width,height:made.height};
         writeDraft("opd",d);collectDraft()}catch(e){}
-    }catch(e){clearPhoto();toast("Photo was not selected — please try again")}};
+    }catch(e){clearPhoto();toast("Photo error")}};
   $("#o_photo_camera").onclick=()=>$("#o_photo_camera_file").click();
   $("#o_photo_gallery").onclick=()=>$("#o_photo_gallery_file").click();
   $("#o_photo_camera_file").onchange=e=>choosePhoto(e.target.files[0]);
@@ -2398,7 +2402,7 @@ function vOPD(){
       <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))+(i.amount!==undefined?` ₹${esc(i.amount)}`:"")).join("; ")||"—"}</div>
       ${(o.investigations||[]).length?`<div class="histline"><span class="k">Investigations:</span> ${o.investigations.map(i=>esc(invText(i))).join("; ")}</div>`:""}
       ${o.status==="manual"?`<div class="histline"><span class="k">Manual entry:</span> final amount ₹${esc(o.amount||0)} · employee collected ₹${esc(o.amount_paid||0)}${billDue(o)>0?` · due ₹${billDue(o)}`:""}</div>${paymentConfirmationHTML(o)}`:""}
-      ${o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline"><span class="k">Bill:</span> fee ₹${esc(o.fee)} + medicines ₹${Math.round(((o.items||[]).reduce((s,i)=>s+num(i.amount),0))*100)/100} + investigations ₹${Math.round(((o.investigations||[]).reduce((s,i)=>s+num(i.price),0))*100)/100} = <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${billDue(o)>0?` · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b>`:""}</div>`:""}
+      ${o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline"><span class="k">Bill:</span> fee ₹${esc(o.fee)} + medicines ₹${Math.round(((o.items||[]).reduce((s,i)=>s+num(i.amount),0))*100)/100} + investigations ₹${Math.round(((o.investigations||[]).reduce((s,i)=>s+num(i.price),0))*100)/100} = <b>₹${esc(o.bill_total)}</b>${num(o.discount_percent)>0?` · <span class="k">Billing:</span> ₹${esc(o.billing_amount)} · <span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)})`:""} · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${billDue(o)>0?` · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b>`:""}</div>`:""}
       ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(p=>`₹${esc(p.amount)} ${esc(p.mode||"cash")} on ${fmtD(p.payment_date)}${p.is_bakaya?` (bakaya of ${fmtD(p.bill_date)} bill)`:""} by ${p.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
       ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
       <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
@@ -2407,7 +2411,7 @@ function vOPD(){
       <div class="rowbtns">
       <button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
       <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button></div>
-    </div>`}).join(""):'<p class="note">No records found.</p>';
+    </div>`}).join(""):'<p class="note">0</p>';
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
     bindCollectButtons();
@@ -2418,7 +2422,7 @@ function vOPD(){
   setTimeout(hydratePrescriptionThumbs,0);
   $("#o_save").onclick=async()=>{
     const row=readIntake();
-    if(!row.patient_name)return toast("Patient name is required");
+    if(!row.patient_name)return toast("Name required");
     const {picked,error:rowError}=readOpdMedRows(rowsEl);
     if(rowError)return toast(rowError);
     const {picked:invPicked,error:invError}=readInvRows(invRowsEl);
@@ -2444,8 +2448,8 @@ function vOPD(){
         ?`${row.patient_name} serial ${o.serial_no} manual entry ₹${r.opd.amount}`
         :`${row.patient_name} serial ${o.serial_no} bill ₹${r.opd.bill_total}`+($("#o_diagnosis").value.trim()?" · "+$("#o_diagnosis").value.trim():""));
       await refreshData();clearDraft("opd");
-      toast(manual?`Patient saved — serial ${o.serial_no}, employee will collect ₹${billDue(r.opd)}`
-        :`Patient saved — serial ${o.serial_no}, bill ₹${r.opd.bill_total}, employee will collect`+(r.price_missing?` (${r.price_missing} batch price not set, counted ₹0)`:"")+payNote+photoNote);
+      toast(manual?`Saved · Serial ${o.serial_no}, ₹${billDue(r.opd)}`
+        :`Saved · Serial ${o.serial_no}, bill ₹${r.opd.bill_total}, `+(r.price_missing?` (${r.price_missing} Price missing)`:"")+payNote+photoNote);
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save patient + make bill";toast("Could not save: "+e.message)}
   };
@@ -2455,22 +2459,22 @@ function vOPD(){
 function vBills(){
   $("#view").innerHTML=`
   <div class="card"><h2>${ic("bill")} Upload supplier bill</h2>
-    <p class="note">Upload a photo or soft copy of the bill. The app reads the bill and extracts the lines; you can then cross-check, add the entry, and match it against existing entries. ${CONFIG.SCAN_ENDPOINT?"":"<b>Bill reading is not set up yet</b> (see README) — add the lines manually until then."}</p>
+    ${CONFIG.SCAN_ENDPOINT?"":'<p class="note"><b>Scan: Off</b></p>'}
     <input type="file" id="billFile" accept="image/*,.pdf">
     <button class="btn sec" id="billScan" ${CONFIG.SCAN_ENDPOINT?"":"disabled"}>Read bill</button>
-    <button class="btn sec" id="billManual">Add lines manually</button>
+    <button class="btn sec" id="billManual">Add lines</button>
     <div id="billLines"></div></div>
   <div class="card"><h2>${ic("rec")} Saved bills</h2>
     ${DB.bills.length?`<table><tr><th>Date</th><th>Supplier</th><th>Bill no</th><th>Lines</th><th>Status</th></tr>
-    ${DB.bills.slice().reverse().map(b=>`<tr><td>${fmtD(b.date)}</td><td>${esc(b.supplier||"—")}</td><td>${esc(b.bill_no||"—")}</td><td>${(b.lines||[]).length}</td><td>${esc(b.status||"")}</td></tr>`).join("")}</table>`:'<p class="note">No bills saved yet.</p>'}</div>`;
+    ${DB.bills.slice().reverse().map(b=>`<tr><td>${fmtD(b.date)}</td><td>${esc(b.supplier||"—")}</td><td>${esc(b.bill_no||"—")}</td><td>${(b.lines||[]).length}</td><td>${esc(b.status||"")}</td></tr>`).join("")}</table>`:'<p class="note">0</p>'}</div>`;
   $("#billManual").onclick=()=>showBillLines({supplier:"",bill_no:"",date:today(),lines:[{name:"",batch_no:"",expiry_date:"",qty:"",rate:""}]});
   const bs=$("#billScan");if(bs)bs.onclick=()=>scanImage($("#billFile").files[0],"bill");
 }
 function matchLine(l){
   const m=DB.medicines.find(x=>x.name.toLowerCase()===String(l.name||"").trim().toLowerCase());
-  if(!m)return{tag:'<span class="pill amber">New medicine — no entry yet</span>'};
+  if(!m)return{tag:'<span class="pill amber">New medicine</span>'};
   const b=batchesOf(m.id).find(x=>x.batch_no===l.batch_no);
-  if(!b)return{tag:'<span class="pill amber">Batch not in entries</span>'};
+  if(!b)return{tag:'<span class="pill amber">New batch</span>'};
   const diffs=[];
   if(num(l.qty)!==num(b.qty_received))diffs.push(`qty: bill ${l.qty} / entry ${b.qty_received}`);
   if(l.rate&&b.purchase_rate&&num(l.rate)!==num(b.purchase_rate))diffs.push(`rate: bill ₹${l.rate} / entry ₹${b.purchase_rate}`);
@@ -2485,9 +2489,9 @@ function showBillLines(data){
     <div><label>Bill no</label><input id="bl_no" value="${esc(data.bill_no||"")}"></div>
     <div><label>Bill date</label><input id="bl_date" type="date" value="${data.date||today()}"></div></div>
     <div id="bl_rows">${lines.map((l,i)=>billRow(l,i)).join("")}</div>
-    <button class="btn sec" id="bl_add">+ Add another line</button>
-    <button class="btn" id="bl_save">Cross-check, add entry + save bill</button>
-    <p class="note">Lines that already match will not be entered again. New lines will create stock entries.</p>`;
+    <button class="btn sec" id="bl_add">+ Add line</button>
+    <button class="btn" id="bl_save">Save bill</button>
+`;
   const bind=()=>{$$("#bl_rows .bl_name").forEach((inp,i)=>inp.oninput=()=>refreshMatch(i));
     $$("#bl_rows input").forEach(inp=>inp.oninput=()=>refreshMatch(+inp.closest("[data-row]").dataset.row))};
   const refreshMatch=i=>{const l=readBillRow(i);const el=$(`[data-match="${i}"]`);if(el)el.innerHTML=matchLine(l).tag};
@@ -2496,7 +2500,7 @@ function showBillLines(data){
     $("#bl_rows").insertAdjacentHTML("beforeend",billRow({name:"",batch_no:"",expiry_date:"",qty:"",rate:""},i));bind()};
   $("#bl_save").onclick=async()=>{
     const rows=$$("#bl_rows [data-row]").map((_,i)=>readBillRow(i)).filter(l=>l.name&&num(l.qty)>0);
-    if(!rows.length)return toast("At least one valid line is required");
+    if(!rows.length)return toast("No line entered");
     let added=0,skipped=0;
     for(const l of rows){
       let m=DB.medicines.find(x=>x.name.toLowerCase()===l.name.toLowerCase());
@@ -2509,7 +2513,7 @@ function showBillLines(data){
     await insert("bills",{id:uid(),supplier:$("#bl_sup").value.trim(),bill_no:$("#bl_no").value.trim(),date:$("#bl_date").value||today(),
       lines:rows,status:`${added} entries, ${skipped} matched/skipped`,created_at:new Date().toISOString()});
     await audit("bill",`Bill ${$("#bl_no").value} — ${added} entries, ${skipped} skipped`);
-    clearDraft("bills");toast(`Bill saved: ${added} new entries, ${skipped} already matched`);render()};
+    clearDraft("bills");toast(`Saved: ${added} · Skipped: ${skipped}`);render()};
 }
 const billRow=(l,i)=>`<div data-row="${i}" style="border-top:1px dashed var(--line);padding-top:8px;margin-top:8px">
   <div class="grid2"><div><label>Medicine</label><input class="bl_name" value="${esc(l.name||"")}"></div>
@@ -2537,15 +2541,15 @@ function vReturns(){
     ${rows.length?Object.entries(bySup).map(([sup,bs])=>`<h3 style="margin:12px 0 4px;font-size:14.5px">Supplier: ${esc(sup)}</h3>
       <table><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty left</th></tr>
       ${bs.map(b=>`<tr><td>${esc(medById(b.medicine_id)?.name||"—")}</td><td>${esc(b.batch_no)}</td><td>${fmtD(b.expiry_date)} ${expiryPill(b)}</td><td>${b.qty_remaining}</td></tr>`).join("")}</table>`).join("")
-      :'<p class="note">Nothing to return.</p>'}
-    ${rows.length?`<button class="btn sec" id="retShare">Copy list for WhatsApp</button>`:""}</div>
+      :'<p class="note">0</p>'}
+    ${rows.length?`<button class="btn sec" id="retShare">Copy list</button>`:""}</div>
   <div class="card"><h2>${ic("box")} Reorder suggestion</h2>
     ${reorder.length?`<table><tr><th>Medicine</th><th>Stock</th><th>Days left</th><th>Order qty</th></tr>
       ${reorder.map(x=>`<tr><td>${esc(x.m.name)}</td><td>${stockOf(x.m.id)}</td><td>${x.dl}</td><td><b>${x.need}</b> ${esc(x.m.unit||"")}</td></tr>`).join("")}</table>`
-      :'<p class="note">Nothing needs ordering right now.</p>'}</div>`;
+      :'<p class="note">0</p>'}</div>`;
   const rs=$("#retShare");if(rs)rs.onclick=()=>{
     const txt="Expiry return list:\n"+rows.map(b=>`${medById(b.medicine_id)?.name} | Batch ${b.batch_no} | Expiry ${fmtD(b.expiry_date)} | Qty ${b.qty_remaining} | Supplier ${b.supplier||"-"}`).join("\n");
-    navigator.clipboard?.writeText(txt);toast("List copied — paste it in WhatsApp")};
+    navigator.clipboard?.writeText(txt);toast("Copied")};
 }
 
 /* ================= Records / export / import / settings ================= */
@@ -2561,7 +2565,6 @@ function editAuditEntry(id){
   if(!isOwner())return;
   const a=DB.audit.find(x=>x.id===id);if(!a)return;
   const el=modal(`<h2>Edit history note</h2>
-    <p class="note">This only changes the history note. Stock will not change. To change stock, edit the patient entry, usage entry or batch instead.</p>
     <label>Action</label><input id="au_action" value="${esc(a.action||"")}" disabled>
     <label>Detail</label><textarea id="au_detail" class="bigtext" rows="4">${esc(a.detail||"")}</textarea>
     <button class="btn" id="au_save">Save note</button>
@@ -2572,17 +2575,17 @@ function editAuditEntry(id){
   el.querySelector("#au_save").onclick=async()=>{
     await update("audit",a.id,{detail:t.value.trim()});
     await audit("edit","History note edited");
-    el.remove();toast("History note saved — stock unchanged");render()};
+    el.remove();toast("Saved");render()};
 }
 async function deleteAuditEntry(id){
   if(!isOwner())return;
   const a=DB.audit.find(x=>x.id===id);if(!a)return;
-  const ok=await confirmAction("Delete this history note?",
-    `${esc(a.action)} — ${esc(a.detail||"")}<br><br>This only removes the note. Stock will not change. To return medicine quantity to stock, delete the patient entry or usage entry instead.`,
+  const ok=await confirmAction("Delete note?",
+    `${esc(a.action)} — ${esc(a.detail||"")}`,
     "Delete note");
   if(!ok)return;
   await remove("audit",a.id);
-  toast("History note deleted — stock unchanged");
+  toast("Deleted");
   render();
 }
 async function reverseUsageMovement(mv){
@@ -2592,24 +2595,24 @@ async function reverseUsageMovement(mv){
 async function deleteUsageEntry(id){
   if(!isOwner())return;
   const mv=DB.movements.find(x=>x.id===id);if(!mv)return;
-  if(mv.type!=="usage")return toast("Patient medicine is changed from Patient history in the OPD tab");
+  if(mv.type!=="usage")return toast("Edit in Patient history");
   const med=medById(mv.medicine_id);
-  const ok=await confirmAction("Delete this usage entry?",
-    `${esc(med?.name||"Medicine")} ×${esc(mv.qty)} · ${fmtD(mv.date)}<br><br>Quantity will return to stock and the consumption record will be removed.`,
+  const ok=await confirmAction("Delete entry?",
+    `${esc(med?.name||"Medicine")} ×${esc(mv.qty)} · ${fmtD(mv.date)}`,
     "Delete entry");
   if(!ok)return;
   await reverseUsageMovement(mv);
   await audit("usage-delete",`${med?.name||"Medicine"} qty ${mv.qty} — usage deleted, quantity returned to stock`);
-  toast("Usage entry deleted — quantity returned to stock");
+  toast("Deleted");
   render();
 }
 function editUsageEntry(id){
   if(!isOwner())return;
   const mv=DB.movements.find(x=>x.id===id);if(!mv)return;
-  if(mv.type!=="usage")return toast("Patient medicine is changed from Patient history in the OPD tab");
+  if(mv.type!=="usage")return toast("Edit in Patient history");
   const med=medById(mv.medicine_id);
   const el=modal(`<h2>Edit usage entry</h2>
-    <p class="note">${esc(med?.name||"Medicine")} — saving returns the old quantity to stock and deducts the new quantity (FEFO).</p>
+    <p class="note"><b>${esc(med?.name||"Medicine")}</b></p>
     <div class="grid2"><div><label>Quantity used</label><input id="ue_qty" type="number" step="any" min="0" value="${esc(mv.qty)}"></div>
     <div><label>Date</label><input id="ue_date" type="date" value="${esc(mv.date||today())}" max="${today()}"></div></div>
     <button class="btn" id="ue_save">Save changes</button>
@@ -2617,14 +2620,14 @@ function editUsageEntry(id){
   el.querySelector("#ue_cancel").onclick=()=>el.remove();
   el.querySelector("#ue_save").onclick=async()=>{
     const qty=num(el.querySelector("#ue_qty").value),date=el.querySelector("#ue_date").value||mv.date;
-    if(qty<=0)return toast("Enter a quantity above 0");
+    if(qty<=0)return toast("Quantity required");
     const btn=el.querySelector("#ue_save");btn.disabled=true;btn.textContent="Saving…";
     try{
       await reverseUsageMovement(mv);
       const left=await deductFEFO(mv.medicine_id,qty,"usage",date);
       await audit("usage-edit",`${med?.name||"Medicine"} qty ${mv.qty} → ${qty-left}`);
       el.remove();
-      toast(left>0?`Saved — stock was short by ${left}`:"Usage entry updated — stock adjusted");
+      toast(left>0?`Saved · Short: ${left}`:"Saved");
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save changes";toast("Could not save: "+e.message)}
   };
@@ -2666,13 +2669,13 @@ function employeeAttendanceCard(){
   const names=DB.employees||[];
   const saved=(()=>{try{return localStorage.getItem("clinic_my_employee")||""}catch(e){return""}})();
   return`<div class="card"><h2>${ic("cal")} My attendance</h2>
-    <p class="note">Choose your name and mark today's attendance (${fmtD(today())}).</p>
+    <p class="note">${fmtD(today())}</p>
     ${names.length?`<label>Your name</label>
-    <select id="att_emp"><option value="">— choose name —</option>
+    <select id="att_emp"><option value="">—</option>
     ${names.map(e=>`<option value="${esc(e.id)}" ${e.id===saved?"selected":""}>${esc(e.name)}</option>`).join("")}</select>
     <p class="note" id="att_status"></p>
     <button class="btn" id="att_mark">${ic("check")} Mark attendance</button>`
-    :'<p class="note">No employee added yet. Ask the owner to add your name.</p>'}
+    :'<p class="note">0</p>'}
     </div>`;
 }
 function bindEmployeeAttendance(){
@@ -2691,14 +2694,14 @@ function bindEmployeeAttendance(){
         status=r.status;markedAt=r.marked_at;
       }
       if(status){
-        st.innerHTML=`<span class="pill green">${ic("check")} Attendance marked today${markedAt?" · "+new Date(markedAt).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}):""}</span>`;
+        st.innerHTML=`<span class="pill green">${ic("check")} Attendance marked${markedAt?" · "+new Date(markedAt).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}):""}</span>`;
         btn.disabled=true;
-      }else{st.textContent="Today's attendance is not marked yet.";btn.disabled=false}
-    }catch(e){st.textContent="Could not check attendance: "+e.message}
+      }else{st.textContent="Not marked";btn.disabled=false}
+    }catch(e){st.textContent="Error: "+e.message}
   };
   sel.onchange=showStatus;showStatus();
   $("#att_mark").onclick=async()=>{
-    if(!sel.value)return toast("Choose your name first");
+    if(!sel.value)return toast("Name required");
     const btn=$("#att_mark");btn.disabled=true;
     try{
       if(DEMO){
@@ -2710,10 +2713,10 @@ function bindEmployeeAttendance(){
         toast("Attendance marked");
       }else{
         const r=await api("mark_attendance",{employee_id:sel.value});
-        toast(r.already?"Attendance already marked today":"Attendance marked");
+        toast(r.already?"Already marked":"Attendance marked");
       }
       showStatus();
-    }catch(e){btn.disabled=false;toast("Could not mark attendance: "+e.message)}
+    }catch(e){btn.disabled=false;toast("Error: "+e.message)}
   };
 }
 function staffSectionHTML(){
@@ -2729,31 +2732,29 @@ function staffSectionHTML(){
     return`<button type="button" class="attday ${cls}" data-att-day="${d}" title="${d}">${i+1}<small>${mark}</small></button>`;
   }).join(""):"";
   const sums=emps.map(e=>({e,s:staffSummary(e,month)}));
-  return`<div class="card"><h2>${ic("opd")} Employees — attendance &amp; payment</h2>
-    <p class="note">Monthly fix salary or daily wage — both work. Salary and payment are visible to you only; the employee sees only their own attendance button.</p>
+  return`<div class="card"><h2>${ic("opd")} Employees</h2>
     <div class="grid2"><div><label>Month</label><input id="staff_month" type="month" value="${esc(month)}"></div>
-    <div><label>Employee</label><select id="staff_emp">${emps.length?emps.map(e=>`<option value="${esc(e.id)}" ${e.id===STAFF_EMP?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">— none yet —</option>'}</select></div></div>
-    ${emps.length?`<table><tr><th>Employee</th><th>Haziri P/A/½</th><th>Dena hai</th><th>Diya hai</th><th>Baki</th></tr>
+    <div><label>Employee</label><select id="staff_emp">${emps.length?emps.map(e=>`<option value="${esc(e.id)}" ${e.id===STAFF_EMP?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">—</option>'}</select></div></div>
+    ${emps.length?`<table><tr><th>Employee</th><th>P/A/½</th><th>Payable</th><th>Paid</th><th>Balance</th></tr>
     ${sums.map(({e,s})=>`<tr><td><b>${esc(e.name)}</b><br><span class="note">${e.pay_type==="daily"?"Daily ₹"+esc(e.amount):"Monthly ₹"+esc(e.amount)}</span></td>
       <td>${s.present}/${s.absent}/${s.half}</td><td>₹${s.payable.toLocaleString("en-IN")}</td>
       <td>₹${s.paid.toLocaleString("en-IN")}</td><td><b>₹${s.baki.toLocaleString("en-IN")}</b></td></tr>`).join("")}</table>`
-    :'<p class="note">No employee added yet. Add the first employee below.</p>'}
+    :'<p class="note">0</p>'}
     ${emp?(()=>{const s=staffSummary(emp,month);return`<div class="histcard">
       <div class="top"><div><span class="pname">${esc(emp.name)}</span> <span class="note">· ${emp.pay_type==="daily"?"Daily wage ₹"+esc(emp.amount):"Monthly salary ₹"+esc(emp.amount)}${emp.mobile?" · "+esc(emp.mobile):""}</span></div>
-      <div class="amt">Baki ₹${s.baki.toLocaleString("en-IN")}</div></div>
-      <div class="histline"><span class="k">Haziri:</span> ${s.present} present · ${s.absent} absent · ${s.half} half-day</div>
-      <div class="histline"><span class="k">Hisaab:</span> ${emp.pay_type==="daily"
-        ?`(${s.present} + ${s.half}×½) din × ₹${esc(emp.amount)} = ₹${s.earned.toLocaleString("en-IN")}`
-        :`Salary ₹${s.earned.toLocaleString("en-IN")}${s.attDeduction?" − absent katauti ₹"+s.attDeduction.toLocaleString("en-IN"):""}`}
-        ${s.manualDeduction?" − katauti ₹"+s.manualDeduction.toLocaleString("en-IN"):""}
-        = dena hai ₹${s.payable.toLocaleString("en-IN")} · diya hai ₹${s.paid.toLocaleString("en-IN")}
+      <div class="amt">Balance ₹${s.baki.toLocaleString("en-IN")}</div></div>
+      <div class="histline"><span class="k">Attendance:</span> ${s.present} present · ${s.absent} absent · ${s.half} half-day</div>
+      <div class="histline"><span class="k">Amount:</span> ${emp.pay_type==="daily"
+        ?`(${s.present} + ${s.half}×½) × ₹${esc(emp.amount)} = ₹${s.earned.toLocaleString("en-IN")}`
+        :`Salary ₹${s.earned.toLocaleString("en-IN")}${s.attDeduction?" − Absent ₹"+s.attDeduction.toLocaleString("en-IN"):""}`}
+        ${s.manualDeduction?" − Deduction ₹"+s.manualDeduction.toLocaleString("en-IN"):""}
+        = Payable ₹${s.payable.toLocaleString("en-IN")} · Paid ₹${s.paid.toLocaleString("en-IN")}
         (salary ₹${s.salaryPaid.toLocaleString("en-IN")} + advance ₹${s.advance.toLocaleString("en-IN")})</div>
-      <p class="note" style="margin-top:8px">Tap a day to change: present → absent → half-day → clear.</p>
-      <div class="attcal">${cal}</div>
+        <div class="attcal">${cal}</div>
       <div class="rowbtns"><button class="btn sec small" id="staff_edit_emp">${ic("edit")} Edit employee</button>
-      <button class="btn sec small" id="staff_add_pay">${ic("plus")} Salary / advance / katauti</button></div>
-      ${s.pays.length?`<div class="histline" style="margin-top:10px"><span class="k">This month's entries:</span></div>
-      ${s.pays.slice().reverse().map(p=>`<div class="histline">${fmtD(p.payment_date)} · ${p.kind==="salary"?"Salary":p.kind==="advance"?"Advance":"Katauti"} ₹${esc(p.amount)} ${esc(p.mode||"cash")}${p.note?" · "+esc(p.note):""}
+      <button class="btn sec small" id="staff_add_pay">${ic("plus")} Salary / Advance / Deduction</button></div>
+      ${s.pays.length?`<div class="histline" style="margin-top:10px"><span class="k">Entries:</span></div>
+      ${s.pays.slice().reverse().map(p=>`<div class="histline">${fmtD(p.payment_date)} · ${p.kind==="salary"?"Salary":p.kind==="advance"?"Advance" :"Deduction"} ₹${esc(p.amount)} ${esc(p.mode||"cash")}${p.note?" · "+esc(p.note):""}
         <button class="btn danger small" data-staff-pay-del="${esc(p.id)}" style="width:auto;padding:2px 10px;margin-left:6px">Delete</button></div>`).join("")}`:""}
     </div>`})():""}
     <button class="btn sec" id="staff_add_emp">${ic("plus")} Add employee</button>
@@ -2764,21 +2765,21 @@ function staffEmployeeModal(emp){
     <label>Name</label><input id="se_name" value="${esc(emp?.name||"")}">
     <label>Mobile number</label><input id="se_mobile" inputmode="tel" value="${esc(emp?.mobile||"")}">
     <div class="grid2"><div><label>Payment type</label><select id="se_type">
-      <option value="monthly" ${emp?.pay_type!=="daily"?"selected":""}>Monthly fix salary</option>
+      <option value="monthly" ${emp?.pay_type!=="daily"?"selected":""}>Monthly salary</option>
       <option value="daily" ${emp?.pay_type==="daily"?"selected":""}>Daily wage</option></select></div>
-    <div><label id="se_amt_label">${emp?.pay_type==="daily"?"Roz ki rakam (₹)":"Monthly salary (₹)"}</label>
+    <div><label id="se_amt_label">${emp?.pay_type==="daily"?"Daily wage (₹)":"Monthly salary (₹)"}</label>
     <input id="se_amount" type="number" step="any" min="0" value="${esc(emp?.amount??"")}"></div></div>
     <label class="checkline"><input type="checkbox" id="se_deduct" ${emp?.deduct_absent===false?"":"checked"}>
-      Monthly salary me absent par katauti lage (half-day par aadhi)</label>
+      Absent deduction</label>
     <button class="btn" id="se_save">Save employee</button>
     ${emp?'<button class="btn danger" id="se_delete">Delete employee</button>':""}
     <button class="btn sec" id="se_cancel">Cancel</button>`);
   el.querySelector("#se_type").onchange=e=>{
-    el.querySelector("#se_amt_label").textContent=e.target.value==="daily"?"Roz ki rakam (₹)":"Monthly salary (₹)"};
+    el.querySelector("#se_amt_label").textContent=e.target.value==="daily"?"Daily wage (₹)":"Monthly salary (₹)"};
   el.querySelector("#se_cancel").onclick=()=>el.remove();
   el.querySelector("#se_save").onclick=async()=>{
     const name=el.querySelector("#se_name").value.trim();
-    if(!name)return toast("Enter the employee name");
+    if(!name)return toast("Name required");
     const row={name,mobile:el.querySelector("#se_mobile").value.trim(),
       pay_type:el.querySelector("#se_type").value,
       amount:num(el.querySelector("#se_amount").value),
@@ -2792,8 +2793,8 @@ function staffEmployeeModal(emp){
   };
   const del=el.querySelector("#se_delete");
   if(del)del.onclick=async()=>{
-    const ok=await confirmAction("Delete this employee?",
-      `${esc(emp.name)} — attendance aur payment ka hisaab bhi hat jayega.`,"Delete employee");
+    const ok=await confirmAction("Delete employee?",
+      `${esc(emp.name)}`,"Delete employee");
     if(!ok)return;
     try{
       DB.attendance=DB.attendance.filter(a=>a.employee_id!==emp.id);
@@ -2808,17 +2809,17 @@ function staffPaymentModal(emp){
     <div class="grid2"><div><label>Type</label><select id="sp_kind">
       <option value="salary">Salary payment</option>
       <option value="advance">Advance</option>
-      <option value="deduction">Katauti (deduction)</option></select></div>
+      <option value="deduction">Deduction</option></select></div>
     <div><label>Amount (₹)</label><input id="sp_amount" type="number" step="any" min="0"></div>
     <div><label>Date</label><input id="sp_date" type="date" value="${today()}"></div>
     <div><label>Mode</label><select id="sp_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>
-    <label>Note (optional)</label><input id="sp_note">
+    <label>Note</label><input id="sp_note">
     <button class="btn" id="sp_save">Save entry</button>
     <button class="btn sec" id="sp_cancel">Cancel</button>`);
   el.querySelector("#sp_cancel").onclick=()=>el.remove();
   el.querySelector("#sp_save").onclick=async()=>{
     const amount=num(el.querySelector("#sp_amount").value);
-    if(amount<=0)return toast("Enter an amount above 0");
+    if(amount<=0)return toast("Amount required");
     const date=el.querySelector("#sp_date").value||today();
     try{
       await insert("employee_payments",{id:uid(),employee_id:emp.id,
@@ -2839,7 +2840,7 @@ function bindStaffSection(){
   const ed=$("#staff_edit_emp");if(ed&&emp)ed.onclick=()=>staffEmployeeModal(emp);
   const ap=$("#staff_add_pay");if(ap&&emp)ap.onclick=()=>staffPaymentModal(emp);
   $$("[data-staff-pay-del]").forEach(b=>b.onclick=async()=>{
-    const ok=await confirmAction("Delete this payment entry?","Ye entry hisaab se hat jayegi.","Delete entry");
+    const ok=await confirmAction("Delete entry?","","Delete");
     if(!ok)return;
     try{await remove("employee_payments",b.dataset.staffPayDel);toast("Entry deleted");render()}
     catch(e){toast("Could not delete: "+e.message)}
@@ -2863,8 +2864,8 @@ function bindStaffSection(){
         // fresh data lao, calendar sahi dikhao, raw database error mat dikhao.
         try{await loadAll()}catch(_){}
         render();
-        toast("Us din ki attendance pehle se lagi hai — list refresh kar di hai");
-      }else toast("Attendance save nahi hui, dobara try karein");
+        toast("Already marked");
+      }else toast("Attendance not saved");
     }
   });
 }
@@ -2873,19 +2874,17 @@ function vRecords(){
   const stockVal=isOwner()?DB.batches.reduce((s,b)=>s+num(b.qty_remaining)*num(b.purchase_rate),0):0;
   $("#view").innerHTML=`
   ${isStandalone()?"":`<div class="card"><h2>${ic("down")} Install app</h2>
-    <p class="note">Add Clinic Inventory to your phone's home screen so it opens full-screen like an app.</p>
     ${installButtonHTML()}</div>`}
   ${isOwner()?staffSectionHTML():employeeAttendanceCard()}
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Stock value</h2>
     <div style="font-size:26px;font-weight:800;color:var(--teal2)">₹${Math.round(stockVal).toLocaleString("en-IN")}</div>
-    <p class="note">Total stock value at purchase rate. Visible to the owner only.</p></div>`:""}
-  ${isOwner()?`<div class="card"><h2>${ic("down")} Data export (backup)</h2>
+</div>`:""}
+  ${isOwner()?`<div class="card"><h2>${ic("down")} Data export</h2>
     <div class="rowbtns"><button class="btn sec small" id="x_stock">Stock CSV</button>
     <button class="btn sec small" id="x_batch">Batch / Expiry CSV</button>
     <button class="btn sec small" id="x_use">Consumption CSV</button>
     <button class="btn sec small" id="x_opd">OPD CSV</button></div></div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("plus")} Import medicines (CSV)</h2>
-    <p class="note">Export the Stock/Batch CSV from the old app and import it here. Column names: name,generic,strength,form,unit,company,mrp,batch_no,receiving_date,expiry_date,qty,supplier,rate</p>
     <input type="file" id="impFile" accept=".csv"><button class="btn sec" id="impBtn">Import</button></div>
   <div class="card"><h2>${ic("rec")} Alert settings</h2>
     <div class="grid2"><div><label>Low-stock alert (days)</label><input id="s_low" type="number" value="${setting("low_days")||7}"></div>
@@ -2893,14 +2892,12 @@ function vRecords(){
     <div><label>Target stock (days)</label><input id="s_target" type="number" value="${setting("target_days")||30}"></div>
     <div><label>Return list window (days)</label><input id="s_ret" type="number" value="${setting("return_days")||90}"></div>
     <div><label>OPD fee (₹)</label><input id="s_fee" type="number" step="any" min="0" value="${opdFee()}"></div></div>
-    <p class="note">OPD fee shows on the counter entry; tick paid/unpaid there. Bill = fee + medicine price.</p>
     <button class="btn" id="s_save">Save settings</button></div>
   <div class="card"><h2>${ic("opd")} Employee PIN</h2>
-    <p class="note">The employee can use Stock, Receive, Usage, Returns, add OPD entries both ways (parcha counter entry with vitals/fee, or direct old-way entry with manual amount) collect fee, bill and bakaya payment (owner only sees Paid confirmation) and mark their own attendance — they see name, serial, medicines to give (name/qty/dose), today\u2019s prescription photo and amount to collect, never prices, diagnosis, history, collection, follow-up reminders, rates, supplier bills, export or delete. ${(DEMO?setting("employee_hash"):setting("employee_set"))?"PIN is set.":"PIN is not set."}</p>
-    <label>New 6-digit PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
+    <p class="note">PIN: ${(DEMO?setting("employee_hash"):setting("employee_set"))?"Set":"Not set"}</p>
+    <label>New PIN</label><input id="s_pin" type="password" inputmode="numeric" maxlength="6">
     <button class="btn sec" id="s_pinbtn">Set PIN</button></div>`:""}
   ${isOwner()?`<div class="card"><h2>${ic("chart")} Consumption history</h2>
-    <p class="note">Deleting a usage entry returns its quantity to stock. Patient (OPD) medicine is edited or deleted from Patient history in the OPD tab, so the patient record and stock always match.</p>
     ${DB.movements.length?DB.movements.slice(-25).reverse().map(m=>{const med=medById(m.medicine_id);return`<div class="histcard">
       <div class="top"><div><span class="pname">${esc(med?.name||"—")} ${esc(med?.strength||"")}</span> <span class="note">· ${fmtD(m.date)}</span></div>
       <div class="amt">×${esc(m.qty)}</div></div>
@@ -2908,18 +2905,17 @@ function vRecords(){
       ${m.type==="usage"?`<div class="rowbtns"><button class="btn sec small" data-use-edit="${esc(m.id)}">${ic("edit")} Edit</button>
       <button class="btn danger small" data-use-delete="${esc(m.id)}">${ic("trash")} Delete</button></div>`
       :`<div class="rowbtns"><button class="btn sec small" data-goto-opd="1">${ic("opd")} Edit in Patient history</button></div>`}
-    </div>`}).join(""):'<p class="note">No consumption entries yet.</p>'}
+    </div>`}).join(""):'<p class="note">0</p>'}
     </div>
   <div class="card"><h2>${ic("rec")} History (audit)</h2>
-    <p class="note">These are notes only. Editing or deleting a note does not change stock.</p>
     ${DB.audit.length?DB.audit.slice(-25).reverse().map(a=>`<div class="histcard">
       <div class="top"><div><span class="pname">${esc(a.action)}</span> <span class="note">· ${new Date(a.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</span></div>
       <span class="note">By ${esc(a.by||"")}</span></div>
       <div class="histline">${esc(a.detail||"")}</div>
       <div class="rowbtns"><button class="btn sec small" data-audit-edit="${esc(a.id)}">${ic("edit")} Edit note</button>
       <button class="btn danger small" data-audit-delete="${esc(a.id)}">${ic("trash")} Delete note</button></div>
-    </div>`).join(""):'<p class="note">No history yet.</p>'}
-    </div>`:`<div class="card"><h2>${ic("rec")} Records</h2><p class="note">Old records, export and salary/payment hisaab are for the owner only.</p></div>`}
+    </div>`).join(""):'<p class="note">0</p>'}
+    </div>`:`<div class="card"><h2>${ic("rec")} Records</h2></div>`}
   <button class="btn danger" id="logout">Logout</button>`;
   if(isOwner()){
   $("#x_stock").onclick=()=>downloadCSV("stock.csv",[["name","generic","strength","form","unit","received","consumed","remaining","days_left"],
@@ -2946,12 +2942,12 @@ function vRecords(){
     await setSetting("target_days",$("#s_target").value);await setSetting("return_days",$("#s_ret").value);
     await setSetting("opd_fee",$("#s_fee").value);toast("Settings saved");render()};
   $("#s_pinbtn").onclick=async()=>{const v=$("#s_pin").value.trim();
-    if(!/^\d{6}$/.test(v))return toast("PIN must be 6 digits");
-    await setSetting("employee_hash",await sha256(v));await audit("pin","Employee PIN set");toast("Employee PIN has been set")};
+    if(!/^\d{6}$/.test(v))return toast("PIN: 6 digits");
+    await setSetting("employee_hash",await sha256(v));await audit("pin","Employee PIN set");toast("PIN set")};
   $("#impBtn").onclick=()=>importCSV($("#impFile").files[0]);
 }
 async function importCSV(file){
-  if(!file)return toast("Choose a CSV file");
+  if(!file)return toast("CSV required");
   const text=await file.text();
   const lines=text.trim().split(/\r?\n/);const head=lines[0].split(",").map(h=>h.trim().toLowerCase().replace(/"/g,""));
   const idx=k=>head.indexOf(k);let added=0;
@@ -2990,7 +2986,7 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){window.ad
           if(e.status!==401)throw e;}
       }
     }
-  }catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Could not connect to the database</h1><p class="note">${esc(e.message)}</p><p class="note">Check the internet connection and open the app again.</p></div></div>`;return}
+  }catch(e){document.body.innerHTML=`<div class="pinwrap"><div class="pincard"><h1>Connection error</h1><p class="note">${esc(e.message)}</p></div></div>`;return}
   if(ROLE){
     if(TAB==="stock"){
       const d=readDraft("stock");
