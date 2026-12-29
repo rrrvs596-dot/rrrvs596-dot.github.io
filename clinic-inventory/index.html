@@ -406,6 +406,10 @@ function collectDraft(){
     fields[el.id]=el.type==="checkbox"||el.type==="radio"?el.checked:el.value;
   });
   const data={fields};
+  if(TAB==="usage"){
+    data.usageRows=$$("#u_rows .opdrow").map(r=>({mid:r.dataset.mid||"",
+      label:r.querySelector(".u_medq").value,qty:r.querySelector(".u_qty").value}));
+  }
   if(TAB==="opd"){
     data.rows=$$("#o_rows .opdrow").map(r=>({mid:r.dataset.mid||"",
       q:r.querySelector(".o_medq").value,dose:r.querySelector(".o_dose").value,
@@ -968,29 +972,135 @@ async function restoreToBatch(medicineId,batchId,qty){
   await update("batches",b.id,{qty_remaining:num(b.qty_remaining)+qty});
   return qty;
 }
+/* Usage rows: keyword search + quantity, like the prescription rows.
+   No medicine is pre-selected; the search box starts empty. */
+function buildUsageRow(rowsEl,preset={}){
+  const row=document.createElement("div");row.className="opdrow";row.dataset.mid=preset.mid||"";
+  row.innerHTML=`
+    <button class="rm" type="button" title="Remove medicine" aria-label="Remove medicine">${ic("close")}</button>
+    <label style="margin-top:0">Medicine</label>
+    <div class="medwrap"><input class="u_medq" placeholder="Type medicine name to search…" autocomplete="off">
+    <div class="medlist hidden"></div></div>
+    <label>Quantity used</label><input class="u_qty" type="number" step="any" min="0" placeholder="Quantity">`;
+  rowsEl.appendChild(row);
+  const q=row.querySelector(".u_medq"),list=row.querySelector(".medlist"),qty=row.querySelector(".u_qty");
+  if(preset.mid){const m=medById(preset.mid);
+    q.value=preset.label||(m?m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":""):"")}
+  else if(preset.label)q.value=preset.label;
+  qty.value=preset.qty??"";
+  const showMatches=()=>{
+    const kw=q.value.trim().toLowerCase();
+    if(!kw){list.classList.add("hidden");list.innerHTML="";return}
+    const hits=DB.medicines.filter(m=>(m.name+" "+(m.strength||"")+" "+(m.generic||"")+" "+(m.form||"")).toLowerCase().includes(kw))
+      .sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12);
+    list.innerHTML=hits.length?hits.map(m=>`<button type="button" data-mid="${m.id}"><b>${esc(m.name)} ${esc(m.strength||"")}</b> <span class="sub">${esc(m.form||"")} · stock ${stockOf(m.id)} ${esc(m.unit||"")}</span></button>`).join("")
+      :'<div class="none">No medicine matches</div>';
+    list.classList.remove("hidden");
+    list.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const m=medById(b.dataset.mid);row.dataset.mid=m.id;
+      q.value=m.name+(m.strength?" "+m.strength:"")+(m.form?" ("+m.form+")":"");
+      list.classList.add("hidden");qty.focus();updateUsageTotals()});
+  };
+  q.oninput=()=>{row.dataset.mid="";showMatches();updateUsageTotals()};
+  q.onfocus=showMatches;
+  q.onblur=()=>setTimeout(()=>list.classList.add("hidden"),180);
+  qty.oninput=updateUsageTotals;
+  row.querySelector(".rm").onclick=()=>{row.remove();
+    if(!rowsEl.children.length)buildUsageRow(rowsEl);updateUsageTotals();scheduleDraft()};
+  return row;
+}
+function readUsageRows(){
+  const picked=[];
+  for(const row of $$("#u_rows .opdrow")){
+    const mid=row.dataset.mid,qty=num(row.querySelector(".u_qty").value),
+          typed=row.querySelector(".u_medq").value.trim();
+    if(!mid&&!typed&&qty<=0)continue;
+    if(!mid)return{error:"Tap to select the medicine from the list: "+typed};
+    if(qty<=0)return{error:"Enter the quantity for "+(medById(mid)?.name||"the medicine")};
+    picked.push({mid,qty});
+  }
+  return{picked};
+}
+/* Group quantities by medicine: [{mid,qty}] -> sorted total rows. */
+function usageTotalsByMedicine(entries){
+  const by=new Map();
+  for(const e of entries)by.set(e.mid,(by.get(e.mid)||0)+num(e.qty));
+  return [...by.entries()].map(([mid,qty])=>({mid,qty}))
+    .sort((a,b)=>b.qty-a.qty||(medById(a.mid)?.name||"").localeCompare(medById(b.mid)?.name||""));
+}
+function usageTotalRowsHTML(totals){
+  if(!totals.length)return'<p class="note">Nothing yet.</p>';
+  return`<table><tr><th>Medicine</th><th>Total used</th></tr>${totals.map(t=>{
+    const m=medById(t.mid);
+    return`<tr><td>${esc(m?.name||"—")} ${esc(m?.strength||"")}</td><td><b>${t.qty}</b> ${esc(m?.unit||"")}</td></tr>`}).join("")}</table>`;
+}
+function updateUsageTotals(){
+  const box=$("#u_pending_total");if(!box)return;
+  const{picked}=readUsageRows();
+  box.innerHTML=picked&&picked.length
+    ?`<label>Total in this entry</label>${usageTotalRowsHTML(usageTotalsByMedicine(picked))}`
+    :'<p class="note">Search a medicine, add its quantity, then tap Add medicine for the next one. Save once at the end.</p>';
+}
 function vUsage(){
   const recent=DB.movements.filter(m=>m.type==="usage"||m.type==="opd").slice(-15).reverse();
+  const todayTotals=usageTotalsByMedicine(DB.movements
+    .filter(m=>(m.type==="usage"||m.type==="opd")&&m.date===today())
+    .map(m=>({mid:m.medicine_id,qty:m.qty})));
+  const from14=new Date(Date.now()-13*864e5).toISOString().slice(0,10);
+  const totals14=usageTotalsByMedicine(DB.movements
+    .filter(m=>(m.type==="usage"||m.type==="opd")&&m.date>=from14)
+    .map(m=>({mid:m.medicine_id,qty:m.qty})));
   $("#view").innerHTML=`
   <div class="card"><h2>${ic("usage")} Daily usage</h2>
     <p class="note">Medicine is deducted from the shortest-expiry batch first (FEFO). Expired batches are never used.</p>
-    <label>Medicine</label><select id="u_med">${DB.medicines.map(m=>`<option value="${m.id}">${esc(m.name)} ${esc(m.strength||"")} — stock ${stockOf(m.id)} ${esc(m.unit||"")}</option>`).join("")}</select>
-    <div class="grid2"><div><label>Quantity used</label><input id="u_qty" type="number" step="any"></div>
-    <div><label>Date</label><input id="u_date" type="date" value="${today()}" max="${today()}"></div></div>
+    <label>Date</label><input id="u_date" type="date" value="${today()}" max="${today()}">
+    <div id="u_rows"></div>
+    <button class="btn sec" id="u_add" type="button">+ Add medicine</button>
+    <div id="u_pending_total" style="margin-top:10px"></div>
     <button class="btn" id="u_save">Save usage</button></div>
   <div class="card"><h2>${ic("chart")} Consumption — last 14 days</h2><div class="chart" id="uchart"></div></div>
   <div class="card"><h2>${ic("rec")} Recent usage</h2>
     ${recent.length?`<table><tr><th>Date</th><th>Medicine</th><th>Qty</th><th>Type</th></tr>
-    ${recent.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${esc(medById(m.medicine_id)?.name||"—")}</td><td>${m.qty}</td><td>${m.type==="opd"?"OPD":"Usage"}</td></tr>`).join("")}</table>`:'<p class="note">No usage entries yet.</p>'}</div>`;
+    ${recent.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${esc(medById(m.medicine_id)?.name||"—")}</td><td>${m.qty}</td><td>${m.type==="opd"?"OPD":"Usage"}</td></tr>`).join("")}</table>`:'<p class="note">No usage entries yet.</p>'}</div>
+  <div class="card"><h2>${ic("chart")} Total used — today</h2>
+    ${usageTotalRowsHTML(todayTotals)}</div>
+  <div class="card"><h2>${ic("chart")} Total used — last 14 days</h2>
+    ${usageTotalRowsHTML(totals14)}</div>`;
+  const rowsEl=$("#u_rows");
+  const draft=readDraft();
+  const savedRows=draft&&Array.isArray(draft.usageRows)?draft.usageRows.filter(r=>r&&(r.mid||r.label||r.qty)):[];
+  if(savedRows.length)savedRows.forEach(r=>buildUsageRow(rowsEl,r));
+  else buildUsageRow(rowsEl);
+  $("#u_add").onclick=()=>{const row=buildUsageRow(rowsEl);
+    row.querySelector(".u_medq").focus();scheduleDraft()};
+  updateUsageTotals();
   const days=[...Array(14)].map((_,i)=>new Date(Date.now()-(13-i)*864e5).toISOString().slice(0,10));
   const vals=days.map(d=>DB.movements.filter(m=>(m.type==="usage"||m.type==="opd")&&m.date===d).reduce((s,m)=>s+num(m.qty),0));
   const mx=Math.max(...vals,1);
   $("#uchart").innerHTML=days.map((d,i)=>`<div class="col"><i style="height:${Math.max(3,vals[i]/mx*82)}px" title="${vals[i]}"></i><span>${d.slice(8)}</span></div>`).join("");
   $("#u_save").onclick=async()=>{
-    const mid=$("#u_med").value,qty=num($("#u_qty").value);
-    if(!mid||qty<=0)return toast("Choose a medicine and quantity");
-    const left=await deductFEFO(mid,qty,"usage",$("#u_date").value||today());
-    await audit("usage",`${medById(mid).name} qty ${qty}`);
-    clearDraft("usage");toast(left>0?`Stock was short — ${left} could not be deducted`:"Usage saved");render()};
+    const{picked,error}=readUsageRows();
+    if(error)return toast(error);
+    if(!picked.length)return toast("Search and add at least one medicine");
+    const date=$("#u_date").value||today();
+    const btn=$("#u_save");btn.disabled=true;btn.textContent="Saving…";
+    const saved=[],shorts=[];
+    try{
+      for(const item of picked){
+        const left=await deductFEFO(item.mid,item.qty,"usage",date);
+        saved.push(item);
+        if(left>0)shorts.push(`${medById(item.mid)?.name||"Medicine"}: stock was short, ${left} could not be deducted`);
+      }
+      await audit("usage",saved.map(i=>`${medById(i.mid)?.name||"Medicine"} qty ${i.qty}`).join(", "));
+    }catch(e){
+      /* Never fail silently part-way: say exactly what was saved. */
+      btn.disabled=false;btn.textContent="Save usage";
+      const done=saved.length?`Saved ${saved.length} of ${picked.length} medicines. `:"Nothing was saved. ";
+      return toast(done+"Error: "+(e&&e.message?e.message:e)+". Check Recent usage before saving again.");
+    }
+    clearDraft("usage");
+    toast(shorts.length?shorts.join(" · "):`Usage saved — ${saved.length} medicine${saved.length===1?"":"s"}`);
+    render()};
 }
 /* ================= OPD Register (owner: everything; employee: new entry only) ================= */
 const DOSE_PER_DAY={OD:1,BD:2,TDS:3,QID:4,HS:1,SOS:1};
