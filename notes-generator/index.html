@@ -41,34 +41,32 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v2 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v3 · 2026-12-29</div>
 </header>
 <main>
 
 <div class="card">
 <div class="row">
 <div><label>Class</label>
-<select id="cls">
-<option>6</option><option>7</option><option>8</option><option>9</option>
-<option selected>10</option><option>11</option><option>12</option>
+<select id="cls" onchange="onClassChange()">
+<option value="10" selected>Class 10</option>
+<option value="12">Class 12</option>
 </select></div>
 <div><label>Board</label>
-<select id="board">
+<select id="board" onchange="saveSelection()">
 <option selected>UP Board</option><option>CBSE</option>
 </select></div>
 </div>
-<label>Subject (विषय)</label>
-<input id="subject" list="subjects" placeholder="जैसे: Mathematics" value="Mathematics">
-<datalist id="subjects">
-<option value="Mathematics"><option value="Science"><option value="Physics">
-<option value="Chemistry"><option value="Biology"><option value="Social Science">
-<option value="English"><option value="Hindi">
-</datalist>
+<label>Subject (विषय) — scroll करके चुनो</label>
+<select id="subject" onchange="onSubjectChange()"></select>
+<label>Chapter — scroll करके चुनो</label>
+<select id="chapter" onchange="onChapterChange()"></select>
+<div id="customWrap" style="display:none">
+<label>Chapter खुद लिखो</label>
 <div class="row">
-<div style="flex:0 0 110px"><label>Chapter No.</label>
-<input id="chapNo" inputmode="numeric" placeholder="जैसे: 1"></div>
-<div><label>Chapter का नाम</label>
-<input id="chapName" placeholder="जैसे: Real Numbers"></div>
+<div style="flex:0 0 110px"><input id="chapNo" inputmode="numeric" placeholder="No. जैसे: 1" oninput="saveSelection()"></div>
+<div><input id="chapName" placeholder="Chapter का नाम जैसे: Real Numbers" oninput="saveSelection()"></div>
+</div>
 </div>
 <label>Extra instruction (चाहो तो)</label>
 <textarea id="extra" placeholder="जैसे: word problems ज़्यादा रखना / सिर्फ़ board pattern पर ध्यान देना"></textarea>
@@ -126,6 +124,77 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <script>
 const $=id=>document.getElementById(id);
 let controller=null, generating=false, currentText='', currentTitle='', currentId=null, lastFinish='', lastMode='pass1', streamedThisRun=0, baseText='';
+
+
+/* ---------- syllabus: cascading dropdowns ---------- */
+const SYLLABUS={
+"10":{
+"Mathematics":["Real Numbers","Polynomials","Pair of Linear Equations in Two Variables","Quadratic Equations","Arithmetic Progressions","Triangles","Coordinate Geometry","Introduction to Trigonometry","Some Applications of Trigonometry","Circles","Areas Related to Circles","Surface Areas and Volumes","Statistics","Probability"],
+"Science":["Chemical Reactions and Equations","Acids, Bases and Salts","Metals and Non-metals","Carbon and Its Compounds","Life Processes","Control and Coordination","How Do Organisms Reproduce?","Heredity","Light — Reflection and Refraction","The Human Eye and the Colourful World","Electricity","Magnetic Effects of Electric Current","Our Environment"],
+"Social Science":["History 1: The Rise of Nationalism in Europe","History 2: Nationalism in India","History 3: The Making of a Global World","History 4: The Age of Industrialisation","History 5: Print Culture and the Modern World","Geography 1: Resources and Development","Geography 2: Forest and Wildlife Resources","Geography 3: Water Resources","Geography 4: Agriculture","Geography 5: Minerals and Energy Resources","Geography 6: Manufacturing Industries","Geography 7: Lifelines of National Economy","Political Science 1: Power Sharing","Political Science 2: Federalism","Political Science 3: Gender, Religion and Caste","Political Science 4: Political Parties","Political Science 5: Outcomes of Democracy","Economics 1: Development","Economics 2: Sectors of the Indian Economy","Economics 3: Money and Credit","Economics 4: Globalisation and the Indian Economy","Economics 5: Consumer Rights"],
+"Hindi":["Kshitij — Gadya Khand","Kshitij — Padya Khand","Kritika","Vyakaran (व्याकरण)"],
+"English":["First Flight — Prose","First Flight — Poetry","Footprints Without Feet","Grammar and Writing Skills"]
+},
+"12":{
+"Physics":["Electric Charges and Fields","Electrostatic Potential and Capacitance","Current Electricity","Moving Charges and Magnetism","Magnetism and Matter","Electromagnetic Induction","Alternating Current","Electromagnetic Waves","Ray Optics and Optical Instruments","Wave Optics","Dual Nature of Radiation and Matter","Atoms","Nuclei","Semiconductor Electronics: Materials, Devices and Simple Circuits"],
+"Chemistry":["Solutions","Electrochemistry","Chemical Kinetics","The d- and f-Block Elements","Coordination Compounds","Haloalkanes and Haloarenes","Alcohols, Phenols and Ethers","Aldehydes, Ketones and Carboxylic Acids","Amines","Biomolecules"],
+"Biology":["Sexual Reproduction in Flowering Plants","Human Reproduction","Reproductive Health","Principles of Inheritance and Variation","Molecular Basis of Inheritance","Evolution","Human Health and Disease","Microbes in Human Welfare","Biotechnology: Principles and Processes","Biotechnology and Its Applications","Organisms and Populations","Ecosystem","Biodiversity and Conservation"],
+"Mathematics":["Relations and Functions","Inverse Trigonometric Functions","Matrices","Determinants","Continuity and Differentiability","Application of Derivatives","Integrals","Application of Integrals","Differential Equations","Vector Algebra","Three Dimensional Geometry","Linear Programming","Probability"],
+"Hindi":["Aroh — Gadya Khand","Aroh — Padya Khand","Vitan","Vyakaran (व्याकरण)"],
+"English":["Flamingo — Prose","Flamingo — Poetry","Vistas","Grammar and Writing Skills"]
+}};
+function fillSubjects(){
+  const subs=Object.keys(SYLLABUS[$('cls').value]);
+  $('subject').innerHTML=subs.map(x=>'<option>'+x+'</option>').join('');
+}
+function fillChapters(){
+  const list=SYLLABUS[$('cls').value][$('subject').value]||[];
+  const isSST=$('subject').value==='Social Science';
+  let html=list.map((name,i)=>'<option value="'+(i+1)+'">Chapter '+(isSST?'':(i+1)+': ')+name+'</option>').join('');
+  html+='<option value="custom">अन्य (खुद लिखो)</option>';
+  $('chapter').innerHTML=html;
+  toggleCustom();
+}
+function toggleCustom(){
+  $('customWrap').style.display=($('chapter').value==='custom')?'block':'none';
+}
+function onClassChange(){ fillSubjects(); fillChapters(); saveSelection(); }
+function onSubjectChange(){ fillChapters(); saveSelection(); }
+function onChapterChange(){ toggleCustom(); saveSelection(); }
+function saveSelection(){
+  try{ localStorage.setItem('notesSelection',JSON.stringify({
+    cls:$('cls').value, board:$('board').value, subject:$('subject').value,
+    chapter:$('chapter').value, chapNo:$('chapNo').value, chapName:$('chapName').value
+  })); }catch(_){}
+}
+function restoreSelection(){
+  let sel=null;
+  try{ sel=JSON.parse(localStorage.getItem('notesSelection')||'null'); }catch(_){}
+  if(sel && SYLLABUS[sel.cls]) $('cls').value=sel.cls;
+  if(sel && sel.board) $('board').value=sel.board;
+  fillSubjects();
+  if(sel && SYLLABUS[$('cls').value][sel.subject]) $('subject').value=sel.subject;
+  fillChapters();
+  if(sel && sel.chapter){
+    const opts=[...$('chapter').options].map(o=>o.value);
+    if(opts.includes(sel.chapter)) $('chapter').value=sel.chapter;
+  }
+  if(sel){ $('chapNo').value=sel.chapNo||''; $('chapName').value=sel.chapName||''; }
+  toggleCustom();
+}
+/* selected chapter as {no, name} for prompt/title */
+function chapterInfo(){
+  if($('chapter').value==='custom')
+    return {no:$('chapNo').value.trim(), name:$('chapName').value.trim()};
+  const list=SYLLABUS[$('cls').value][$('subject').value]||[];
+  const idx=parseInt($('chapter').value,10)-1;
+  const raw=list[idx]||'';
+  if($('subject').value==='Social Science'){
+    const m=raw.match(/^(History|Geography|Political Science|Economics) (\d+): (.+)$/);
+    if(m) return {no:m[2], name:m[1]+' — '+m[3]};
+  }
+  return {no:String(idx+1), name:raw};
+}
 
 /* ---------- providers ---------- */
 const PROVIDERS={
@@ -200,7 +269,8 @@ WORKFLOW (TWO PASSES, compulsory): Confirm session/syllabus/edition/chapter boun
 PRINCIPLE: Accuracy over quantity. Syllabus over extra information. Understanding over rote. Authentic trend over speculation. Detailed enough to understand, accurate enough to trust.`;
 
 function chapterLine(){
-  return `${$('board').value} Class ${$('cls').value} ${$('subject').value.trim()}, Chapter ${$('chapNo').value.trim()}: ${$('chapName').value.trim()}. Academic session 2026-27.`;
+  const c=chapterInfo();
+  return `${$('board').value} Class ${$('cls').value} ${$('subject').value}, Chapter ${c.no}: ${c.name}. Academic session 2026-27.`;
 }
 function pass1Prompt(){
   let p=`Prepare chapter notes for: ${chapterLine()}\n\nPASS 1 ONLY: Write S1, S2, S3, S4, S5, S6 and S8 (notes + worked examples), following the structure and all rules exactly. Do NOT write S7 questions now. After S8, give the QUALITY CHECK and metadata for Pass 1, then STOP and wait.`;
@@ -226,15 +296,17 @@ function buildMessages(mode){
   return msgs;
 }
 function titleText(){
-  return `${$('board').value} Class ${$('cls').value} ${$('subject').value.trim()} — Chapter ${$('chapNo').value.trim()}: ${$('chapName').value.trim()}`;
+  const c=chapterInfo();
+  return `${$('board').value} Class ${$('cls').value} ${$('subject').value} — Chapter ${c.no}: ${c.name}`;
 }
 
 /* ---------- generation with auto-fallback ---------- */
 async function generate(mode){
   if(generating) return;
   saveSettings();
-  if(!$('subject').value.trim()||!$('chapNo').value.trim()||!$('chapName').value.trim()){
-    alert('Subject, Chapter No. और Chapter का नाम — तीनों भरो।'); return;
+  const ci=chapterInfo();
+  if(!ci.no||!ci.name){
+    alert('Chapter चुनो — या "अन्य (खुद लिखो)" चुनकर Chapter No. और नाम दोनों लिखो।'); return;
   }
   if(mode==='pass2' && currentText.trim().length<200){
     alert('पहले Pass 1 से notes बनाओ, फिर Pass 2 दबाओ।'); return;
@@ -470,5 +542,6 @@ function renderHistory(){
 }
 
 loadSettings();
+restoreSelection();
 renderHistory();
 </script></body></html>
