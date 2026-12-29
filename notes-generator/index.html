@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v20 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v21 · 2026-12-29</div>
 </header>
 <main>
 
@@ -97,18 +97,10 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <h3>Setting (एक बार की)</h3>
 <label>कौन-सा AI इस्तेमाल होगा?</label>
 <div class="radio">
-<label><input type="radio" name="provider" value="glm" checked onchange="saveSettings()"> GLM / Z.AI (मुफ़्त)</label>
-<label><input type="radio" name="provider" value="openrouter" onchange="saveSettings()"> OpenRouter (GLM 5.3 free)</label>
 <label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini (मुफ़्त)</label>
 <label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (SrotGateway)</label>
 </div>
 <p class="hint">एक AI की limit खत्म हो जाए तो tool खुद दूसरे AI पर चला जाएगा — बस उसकी key नीचे डली होनी चाहिए।</p>
-<label>Z.AI (GLM) की मुफ़्त key</label>
-<input id="zaiKey" type="password" placeholder="Z.AI key यहाँ paste करो" onchange="saveSettings()">
-<p class="hint">z.ai पर बनाई "Notes" वाली key यहाँ एक बार paste कर दो। सिर्फ़ मुफ़्त model (glm-4.7-flash) चलेगा, पैसा नहीं कटेगा।</p>
-<label>OpenRouter की मुफ़्त key</label>
-<input id="openrouterKey" type="password" placeholder="sk-or-…" onchange="saveSettings()">
-<p class="hint">openrouter.ai पर बनाई key यहाँ paste करो। सिर्फ़ मुफ़्त model (z-ai/glm-5.3:free) चलेगा, पैसा नहीं कटेगा। Free limit खत्म हो तो tool खुद GLM, फिर Gemini पर चला जाएगा।</p>
 <label>Gemini की मुफ़्त key</label>
 <input id="geminiKey" type="password" placeholder="AIza…" onchange="saveSettings()">
 <p class="hint">मुफ़्त key: aistudio.google.com/apikey — Diagnosis tool वाली key यहाँ अपने आप आ जाएगी, दोबारा डालने की ज़रूरत नहीं।</p>
@@ -207,21 +199,21 @@ const PROVIDERS={
 };
 /* fallback chain per selected provider (only providers with keys are used) */
 const FALLBACKS={
-  glm:['openrouter','gemini','deepseek'],
-  openrouter:['glm','gemini','deepseek'],
-  gemini:['glm','openrouter','deepseek'],
-  deepseek:['glm','openrouter','gemini']
+  glm:['gemini','deepseek'],
+  openrouter:['gemini','deepseek'],
+  gemini:['deepseek'],
+  deepseek:['gemini']
 };
 function cleanKey(v){ return (v||'').replace(/\s+/g,''); }
-function keyOf(p){ return cleanKey($(PROVIDERS[p].keyId).value); }
+function keyOf(p){ const el=$(PROVIDERS[p].keyId); return el?cleanKey(el.value):''; }
 function provider(){ return document.querySelector('input[name=provider]:checked').value; }
 
 /* ---------- settings: stable localStorage keys ----------
    Gemini key uses 'aiKey' — same key as Diagnosis Assistant.
    Z.AI key uses 'zaiKey'. OpenRouter key uses 'openrouterKey'. */
 function loadSettings(){
-  if(localStorage.getItem('zaiKey')) $('zaiKey').value=localStorage.getItem('zaiKey');
-  if(localStorage.getItem('openrouterKey')) $('openrouterKey').value=localStorage.getItem('openrouterKey');
+  
+  
   if(localStorage.getItem('aiKey')) $('geminiKey').value=localStorage.getItem('aiKey');
   if(localStorage.getItem('deepseekKey')) $('deepseekKey').value=localStorage.getItem('deepseekKey');
   if(localStorage.getItem('deepseekModel')) $('deepseekModel').value=localStorage.getItem('deepseekModel');
@@ -232,14 +224,12 @@ function loadSettings(){
     localStorage.setItem('notesProvider','deepseek');
     localStorage.setItem('notesProviderV20','1');
   }
-  const p=localStorage.getItem('notesProvider')||'glm';
+  let p=localStorage.getItem('notesProvider')||'deepseek'; if(p!=='gemini'&&p!=='deepseek') p='deepseek';
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
 }
 function saveSettings(){
-  ['zaiKey','openrouterKey','geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
-  if($('zaiKey').value) localStorage.setItem('zaiKey',$('zaiKey').value);
-  if($('openrouterKey').value) localStorage.setItem('openrouterKey',$('openrouterKey').value);
-  if($('geminiKey').value) localStorage.setItem('aiKey',$('geminiKey').value);
+  ['geminiKey','deepseekKey'].forEach(id=>{ $(id).value=cleanKey($(id).value); });
+      if($('geminiKey').value) localStorage.setItem('aiKey',$('geminiKey').value);
   if($('deepseekKey').value) localStorage.setItem('deepseekKey',$('deepseekKey').value);
   localStorage.setItem('deepseekModel',$('deepseekModel').value);
   localStorage.setItem('notesProvider',provider());
@@ -842,7 +832,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v20: server key sync (PIN) ----------
+/* ---------- v21: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -862,8 +852,7 @@ function syncPinValue(){
 async function syncKeysToServer(){
   saveSettings();
   const pin=syncPinValue(); if(!pin) return;
-  const keys={zaiKey:keyOf('glm'),openrouterKey:keyOf('openrouter'),
-              geminiKey:keyOf('gemini'),deepseekKey:keyOf('deepseek')};
+  const keys={geminiKey:keyOf('gemini'),deepseekKey:keyOf('deepseek')};
   Object.keys(keys).forEach(k=>{ if(!keys[k]) delete keys[k]; });
   if(!Object.keys(keys).length){ syncMsg('Pehle keys dalo, phir save karo.'); return; }
   syncMsg('Save ho raha hai…');
@@ -880,9 +869,7 @@ async function syncKeysFromServer(auto){
   try{
     const data=await notesKeysCall({action:'get',pin});
     const k=data.keys||{};
-    if(k.zaiKey) $('zaiKey').value=k.zaiKey;
-    if(k.openrouterKey) $('openrouterKey').value=k.openrouterKey;
-    if(k.geminiKey) $('geminiKey').value=k.geminiKey;
+            if(k.geminiKey) $('geminiKey').value=k.geminiKey;
     if(k.deepseekKey) $('deepseekKey').value=k.deepseekKey;
     saveSettings();
     localStorage.setItem('notesSyncPin',pin);
@@ -897,10 +884,10 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v20: if this browser is missing keys, pull them from the server.
+/* v21: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
-  const missing=!keyOf('glm')||!keyOf('openrouter')||!keyOf('gemini');
+  const missing=!keyOf('deepseek')||!keyOf('gemini');
   if(!missing) return;
   if(localStorage.getItem('notesSyncPin')){ await syncKeysFromServer(true); return; }
   const pin=cleanKey(prompt('Keys lane ke liye PIN dalo (cancel = baad me Setting se)')||'');
