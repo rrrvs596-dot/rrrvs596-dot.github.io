@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v7 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v8 · 2026-12-29</div>
 </header>
 <main>
 
@@ -263,7 +263,8 @@ HARD RULES (non-negotiable, checked before approval):
 3. NO MARKS CLAIMS: Never state marks per question type (no "1 mark/2 marks/4 marks/6 marks" labels or marks weight) unless the user supplied the marking scheme. Label question sections only by type and count.
 4. CHAPTER BOUNDARY STRICT: Only topics of this chapter. Do not import other chapters' formulas or methods (e.g. sum/product of roots belongs to Polynomials, not Quadratic Equations). Deleted topics: state them as deleted in S1 and do not teach them in S3; no "excluded but we cover it" confusion.
 5. TABLES FILLED: S5 tables must contain actual filled values in markdown table form, not only placeholders. Diagram/flowchart placeholders may remain as placeholders.
-6. WORD PROBLEMS: Answers must be integer/realistic; reject negative or impossible physical roots (speed, age, length, time) explicitly with the reason.`;
+6. WORD PROBLEMS: Answers must be integer/realistic; reject negative or impossible physical roots (speed, age, length, time) explicitly with the reason.
+7. NO SELF-CORRECTION TEXT: Never write thinking or self-correction text in the output (forbidden: "Wait, let's verify", "let me recheck", "hold on", "actually", crossed-out attempts). Solve silently in your head; write only the clean final solution. If a step needs checking, check it before writing, not on the page.`;
 
 function chapterLine(){
   const c=chapterInfo();
@@ -328,6 +329,7 @@ async function generate(mode){
   controller=new AbortController();
   lastFinish='';
   let lastError=null, lastProv=usable[0]; const failures=[];
+  let busyRetries=0; const BUSY_WAITS=[15000,30000,45000];
   for(let i=0;i<usable.length;i++){
     const prov=usable[i]; lastProv=prov;
     streamedThisRun=0;
@@ -345,6 +347,15 @@ async function generate(mode){
       return;
     }catch(e){
       if(e.name==='AbortError'){ finishUp(true,mode); return; }
+      /* selected provider overloaded (429/503): wait and retry SAME provider
+         up to 3 times before falling back */
+      if(i===0 && streamedThisRun===0 && (e.status===429||e.status===503) && busyRetries<3){
+        const waitMs=BUSY_WAITS[busyRetries]; busyRetries++;
+        setStatus(PROVIDERS[prov].name+' busy है, दोबारा try कर रहा हूँ ('+busyRetries+'/3)… '+(waitMs/1000)+' second रुको।');
+        try{ await waitAbortable(waitMs); }
+        catch(_){ finishUp(true,mode); return; }
+        i--; continue;
+      }
       lastError=e;
       failures.push({prov:prov,detail:errorDetail(e)});
       const retryable = streamedThisRun===0 && (e.status===429||e.status===402||(e.status>=500&&e.status<600)||e instanceof TypeError);
@@ -409,6 +420,15 @@ function finishUp(stopped,mode){
   }
 }
 function stopGen(){ if(controller) controller.abort(); }
+function waitAbortable(ms){
+  return new Promise((resolve,reject)=>{
+    const t=setTimeout(resolve,ms);
+    if(controller) controller.signal.addEventListener('abort',()=>{
+      clearTimeout(t);
+      const e=new Error('aborted'); e.name='AbortError'; reject(e);
+    },{once:true});
+  });
+}
 
 async function readSSE(response,onData){
   const reader=response.body.getReader();
