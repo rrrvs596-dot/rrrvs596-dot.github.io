@@ -41,25 +41,25 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v3 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v4 · 2026-12-29</div>
 </header>
 <main>
 
 <div class="card">
 <div class="row">
-<div><label>Class</label>
+<div><label>Class (कक्षा)</label>
 <select id="cls" onchange="onClassChange()">
-<option value="10" selected>Class 10</option>
-<option value="12">Class 12</option>
+<option value="10" selected>Class 10 (कक्षा 10)</option>
+<option value="12">Class 12 (कक्षा 12)</option>
 </select></div>
-<div><label>Board</label>
+<div><label>Board (बोर्ड)</label>
 <select id="board" onchange="saveSelection()">
-<option selected>UP Board</option><option>CBSE</option>
+<option value="UP Board" selected>UP Board (यूपी बोर्ड)</option><option value="CBSE">CBSE (सीबीएसई)</option>
 </select></div>
 </div>
 <label>Subject (विषय) — scroll करके चुनो</label>
 <select id="subject" onchange="onSubjectChange()"></select>
-<label>Chapter — scroll करके चुनो</label>
+<label>Chapter (अध्याय) — scroll करके चुनो</label>
 <select id="chapter" onchange="onChapterChange()"></select>
 <div id="customWrap" style="display:none">
 <label>Chapter खुद लिखो</label>
@@ -127,30 +127,17 @@ let controller=null, generating=false, currentText='', currentTitle='', currentI
 
 
 /* ---------- syllabus: cascading dropdowns ---------- */
-const SYLLABUS={
-"10":{
-"Mathematics":["Real Numbers","Polynomials","Pair of Linear Equations in Two Variables","Quadratic Equations","Arithmetic Progressions","Triangles","Coordinate Geometry","Introduction to Trigonometry","Some Applications of Trigonometry","Circles","Areas Related to Circles","Surface Areas and Volumes","Statistics","Probability"],
-"Science":["Chemical Reactions and Equations","Acids, Bases and Salts","Metals and Non-metals","Carbon and Its Compounds","Life Processes","Control and Coordination","How Do Organisms Reproduce?","Heredity","Light — Reflection and Refraction","The Human Eye and the Colourful World","Electricity","Magnetic Effects of Electric Current","Our Environment"],
-"Social Science":["History 1: The Rise of Nationalism in Europe","History 2: Nationalism in India","History 3: The Making of a Global World","History 4: The Age of Industrialisation","History 5: Print Culture and the Modern World","Geography 1: Resources and Development","Geography 2: Forest and Wildlife Resources","Geography 3: Water Resources","Geography 4: Agriculture","Geography 5: Minerals and Energy Resources","Geography 6: Manufacturing Industries","Geography 7: Lifelines of National Economy","Political Science 1: Power Sharing","Political Science 2: Federalism","Political Science 3: Gender, Religion and Caste","Political Science 4: Political Parties","Political Science 5: Outcomes of Democracy","Economics 1: Development","Economics 2: Sectors of the Indian Economy","Economics 3: Money and Credit","Economics 4: Globalisation and the Indian Economy","Economics 5: Consumer Rights"],
-"Hindi":["Kshitij — Gadya Khand","Kshitij — Padya Khand","Kritika","Vyakaran (व्याकरण)"],
-"English":["First Flight — Prose","First Flight — Poetry","Footprints Without Feet","Grammar and Writing Skills"]
-},
-"12":{
-"Physics":["Electric Charges and Fields","Electrostatic Potential and Capacitance","Current Electricity","Moving Charges and Magnetism","Magnetism and Matter","Electromagnetic Induction","Alternating Current","Electromagnetic Waves","Ray Optics and Optical Instruments","Wave Optics","Dual Nature of Radiation and Matter","Atoms","Nuclei","Semiconductor Electronics: Materials, Devices and Simple Circuits"],
-"Chemistry":["Solutions","Electrochemistry","Chemical Kinetics","The d- and f-Block Elements","Coordination Compounds","Haloalkanes and Haloarenes","Alcohols, Phenols and Ethers","Aldehydes, Ketones and Carboxylic Acids","Amines","Biomolecules"],
-"Biology":["Sexual Reproduction in Flowering Plants","Human Reproduction","Reproductive Health","Principles of Inheritance and Variation","Molecular Basis of Inheritance","Evolution","Human Health and Disease","Microbes in Human Welfare","Biotechnology: Principles and Processes","Biotechnology and Its Applications","Organisms and Populations","Ecosystem","Biodiversity and Conservation"],
-"Mathematics":["Relations and Functions","Inverse Trigonometric Functions","Matrices","Determinants","Continuity and Differentiability","Application of Derivatives","Integrals","Application of Integrals","Differential Equations","Vector Algebra","Three Dimensional Geometry","Linear Programming","Probability"],
-"Hindi":["Aroh — Gadya Khand","Aroh — Padya Khand","Vitan","Vyakaran (व्याकरण)"],
-"English":["Flamingo — Prose","Flamingo — Poetry","Vistas","Grammar and Writing Skills"]
-}};
+/* chapter entries: [English name (value/prompt), Hindi name (label only)] */
+const SUBJECT_HI={"Mathematics":"गणित","Science":"विज्ञान","Social Science":"सामाजिक विज्ञान","Hindi":"हिन्दी","English":"अंग्रेज़ी","Physics":"भौतिकी","Chemistry":"रसायन विज्ञान","Biology":"जीव विज्ञान"};
+const SYLLABUS={"10": {"Mathematics": [["Real Numbers", "वास्तविक संख्याएँ"], ["Polynomials", "बहुपद"], ["Pair of Linear Equations in Two Variables", "दो चर वाले रैखिक समीकरण युग्म"], ["Quadratic Equations", "द्विघात समीकरण"], ["Arithmetic Progressions", "समांतर श्रेढ़ियाँ"], ["Triangles", "त्रिभुज"], ["Coordinate Geometry", "निर्देशांक ज्यामिति"], ["Introduction to Trigonometry", "त्रिकोणमिति का परिचय"], ["Some Applications of Trigonometry", "त्रिकोणमिति के कुछ अनुप्रयोग"], ["Circles", "वृत्त"], ["Areas Related to Circles", "वृत्तों से संबंधित क्षेत्रफल"], ["Surface Areas and Volumes", "पृष्ठीय क्षेत्रफल एवं आयतन"], ["Statistics", "सांख्यिकी"], ["Probability", "प्रायिकता"]], "Science": [["Chemical Reactions and Equations", "रासायनिक अभिक्रियाएँ एवं समीकरण"], ["Acids, Bases and Salts", "अम्ल, क्षारक एवं लवण"], ["Metals and Non-metals", "धातु एवं अधातु"], ["Carbon and Its Compounds", "कार्बन एवं उसके यौगिक"], ["Life Processes", "जैव प्रक्रम"], ["Control and Coordination", "नियंत्रण एवं समन्वय"], ["How Do Organisms Reproduce?", "जीव जनन कैसे करते हैं?"], ["Heredity", "आनुवंशिकता"], ["Light — Reflection and Refraction", "प्रकाश — परावर्तन तथा अपवर्तन"], ["The Human Eye and the Colourful World", "मानव नेत्र तथा रंगबिरंगा संसार"], ["Electricity", "विद्युत"], ["Magnetic Effects of Electric Current", "विद्युत धारा के चुंबकीय प्रभाव"], ["Our Environment", "हमारा पर्यावरण"]], "Social Science": [["History 1: The Rise of Nationalism in Europe", "इतिहास 1: यूरोप में राष्ट्रवाद का उदय"], ["History 2: Nationalism in India", "इतिहास 2: भारत में राष्ट्रवाद"], ["History 3: The Making of a Global World", "इतिहास 3: भूमंडलीकृत विश्व का बनना"], ["History 4: The Age of Industrialisation", "इतिहास 4: औद्योगीकरण का युग"], ["History 5: Print Culture and the Modern World", "इतिहास 5: मुद्रण संस्कृति और आधुनिक दुनिया"], ["Geography 1: Resources and Development", "भूगोल 1: संसाधन एवं विकास"], ["Geography 2: Forest and Wildlife Resources", "भूगोल 2: वन एवं वन्य जीव संसाधन"], ["Geography 3: Water Resources", "भूगोल 3: जल संसाधन"], ["Geography 4: Agriculture", "भूगोल 4: कृषि"], ["Geography 5: Minerals and Energy Resources", "भूगोल 5: खनिज तथा ऊर्जा संसाधन"], ["Geography 6: Manufacturing Industries", "भूगोल 6: विनिर्माण उद्योग"], ["Geography 7: Lifelines of National Economy", "भूगोल 7: राष्ट्रीय अर्थव्यवस्था की जीवन रेखाएँ"], ["Political Science 1: Power Sharing", "राजनीतिक विज्ञान 1: सत्ता की साझेदारी"], ["Political Science 2: Federalism", "राजनीतिक विज्ञान 2: संघवाद"], ["Political Science 3: Gender, Religion and Caste", "राजनीतिक विज्ञान 3: लिंग, धर्म और जाति"], ["Political Science 4: Political Parties", "राजनीतिक विज्ञान 4: राजनीतिक दल"], ["Political Science 5: Outcomes of Democracy", "राजनीतिक विज्ञान 5: लोकतंत्र के परिणाम"], ["Economics 1: Development", "अर्थशास्त्र 1: विकास"], ["Economics 2: Sectors of the Indian Economy", "अर्थशास्त्र 2: भारतीय अर्थव्यवस्था के क्षेत्रक"], ["Economics 3: Money and Credit", "अर्थशास्त्र 3: मुद्रा और साख"], ["Economics 4: Globalisation and the Indian Economy", "अर्थशास्त्र 4: वैश्वीकरण और भारतीय अर्थव्यवस्था"], ["Economics 5: Consumer Rights", "अर्थशास्त्र 5: उपभोक्ता अधिकार"]], "Hindi": [["Kshitij — Gadya Khand", "क्षितिज — गद्य खंड"], ["Kshitij — Padya Khand", "क्षितिज — पद्य खंड"], ["Kritika", "कृतिका"], ["Vyakaran", "व्याकरण"]], "English": [["First Flight — Prose", "First Flight — गद्य"], ["First Flight — Poetry", "First Flight — पद्य"], ["Footprints Without Feet", "Footprints Without Feet — पूरक पुस्तक"], ["Grammar and Writing Skills", "व्याकरण और लेखन कौशल"]]}, "12": {"Physics": [["Electric Charges and Fields", "विद्युत आवेश तथा क्षेत्र"], ["Electrostatic Potential and Capacitance", "स्थिरवैद्युत विभव तथा धारिता"], ["Current Electricity", "विद्युत धारा"], ["Moving Charges and Magnetism", "गतिमान आवेश और चुंबकत्व"], ["Magnetism and Matter", "चुंबकत्व एवं द्रव्य"], ["Electromagnetic Induction", "विद्युतचुंबकीय प्रेरण"], ["Alternating Current", "प्रत्यावर्ती धारा"], ["Electromagnetic Waves", "विद्युतचुंबकीय तरंगें"], ["Ray Optics and Optical Instruments", "किरण प्रकाशिकी एवं प्रकाशिक यंत्र"], ["Wave Optics", "तरंग प्रकाशिकी"], ["Dual Nature of Radiation and Matter", "विकिरण तथा द्रव्य की द्वैत प्रकृति"], ["Atoms", "परमाणु"], ["Nuclei", "नाभिक"], ["Semiconductor Electronics: Materials, Devices and Simple Circuits", "अर्धचालक इलेक्ट्रॉनिकी: पदार्थ, युक्तियाँ तथा सरल परिपथ"]], "Chemistry": [["Solutions", "विलयन"], ["Electrochemistry", "विद्युतरसायन"], ["Chemical Kinetics", "रासायनिक बलगतिकी"], ["The d- and f-Block Elements", "d- एवं f-ब्लॉक के तत्व"], ["Coordination Compounds", "उपसहसंयोजन यौगिक"], ["Haloalkanes and Haloarenes", "हैलोएल्केन तथा हैलोएरीन"], ["Alcohols, Phenols and Ethers", "ऐल्कोहॉल, फीनॉल एवं ईथर"], ["Aldehydes, Ketones and Carboxylic Acids", "ऐल्डिहाइड, कीटोन एवं कार्बोक्सिलिक अम्ल"], ["Amines", "ऐमीन"], ["Biomolecules", "जैव अणु"]], "Biology": [["Sexual Reproduction in Flowering Plants", "पुष्पी पादपों में लैंगिक जनन"], ["Human Reproduction", "मानव जनन"], ["Reproductive Health", "जनन स्वास्थ्य"], ["Principles of Inheritance and Variation", "वंशागति तथा विविधता के सिद्धांत"], ["Molecular Basis of Inheritance", "वंशागति के आणविक आधार"], ["Evolution", "विकास"], ["Human Health and Disease", "मानव स्वास्थ्य तथा रोग"], ["Microbes in Human Welfare", "मानव कल्याण में सूक्ष्मजीव"], ["Biotechnology: Principles and Processes", "जैव प्रौद्योगिकी: सिद्धांत व प्रक्रम"], ["Biotechnology and Its Applications", "जैव प्रौद्योगिकी एवं उसके उपयोग"], ["Organisms and Populations", "जीव और समष्टियाँ"], ["Ecosystem", "पारितंत्र"], ["Biodiversity and Conservation", "जैव विविधता एवं संरक्षण"]], "Mathematics": [["Relations and Functions", "संबंध एवं फलन"], ["Inverse Trigonometric Functions", "प्रतिलोम त्रिकोणमितीय फलन"], ["Matrices", "आव्यूह"], ["Determinants", "सारणिक"], ["Continuity and Differentiability", "सांतत्य तथा अवकलनीयता"], ["Application of Derivatives", "अवकलज के अनुप्रयोग"], ["Integrals", "समाकलन"], ["Application of Integrals", "समाकलनों के अनुप्रयोग"], ["Differential Equations", "अवकल समीकरण"], ["Vector Algebra", "सदिश बीजगणित"], ["Three Dimensional Geometry", "त्रि-विमीय ज्यामिति"], ["Linear Programming", "रैखिक प्रोग्रामन"], ["Probability", "प्रायिकता"]], "Hindi": [["Aroh — Gadya Khand", "आरोह — गद्य खंड"], ["Aroh — Padya Khand", "आरोह — पद्य खंड"], ["Vitan", "वितान"], ["Vyakaran", "व्याकरण"]], "English": [["Flamingo — Prose", "Flamingo — गद्य"], ["Flamingo — Poetry", "Flamingo — पद्य"], ["Vistas", "Vistas — पूरक पुस्तक"], ["Grammar and Writing Skills", "व्याकरण और लेखन कौशल"]]}};
 function fillSubjects(){
   const subs=Object.keys(SYLLABUS[$('cls').value]);
-  $('subject').innerHTML=subs.map(x=>'<option>'+x+'</option>').join('');
+  $('subject').innerHTML=subs.map(x=>'<option value="'+x+'">'+x+' ('+(SUBJECT_HI[x]||x)+')</option>').join('');
 }
 function fillChapters(){
   const list=SYLLABUS[$('cls').value][$('subject').value]||[];
   const isSST=$('subject').value==='Social Science';
-  let html=list.map((name,i)=>'<option value="'+(i+1)+'">Chapter '+(isSST?'':(i+1)+': ')+name+'</option>').join('');
+  let html=list.map((pair,i)=>'<option value="'+(i+1)+'">Chapter '+(isSST?'':(i+1)+': ')+pair[0]+' ('+pair[1]+')</option>').join('');
   html+='<option value="custom">अन्य (खुद लिखो)</option>';
   $('chapter').innerHTML=html;
   toggleCustom();
@@ -182,13 +169,13 @@ function restoreSelection(){
   if(sel){ $('chapNo').value=sel.chapNo||''; $('chapName').value=sel.chapName||''; }
   toggleCustom();
 }
-/* selected chapter as {no, name} for prompt/title */
+/* selected chapter as {no, name} for prompt/title — English name only */
 function chapterInfo(){
   if($('chapter').value==='custom')
     return {no:$('chapNo').value.trim(), name:$('chapName').value.trim()};
   const list=SYLLABUS[$('cls').value][$('subject').value]||[];
   const idx=parseInt($('chapter').value,10)-1;
-  const raw=list[idx]||'';
+  const raw=(list[idx]||['',''])[0];
   if($('subject').value==='Social Science'){
     const m=raw.match(/^(History|Geography|Political Science|Economics) (\d+): (.+)$/);
     if(m) return {no:m[2], name:m[1]+' — '+m[3]};
