@@ -1,0 +1,474 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes Generator — S.Raj Solutions</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#eef4f3;color:#123}
+header{background:linear-gradient(135deg,#0b2a4a,#0b5563);color:#fff;padding:16px}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.88;font-size:14px}
+.ver{font-size:12px;opacity:.75;margin-top:6px}
+main{max-width:760px;margin:auto;padding:14px}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+label{display:block;font-size:14px;font-weight:600;color:#0b5563;margin:12px 0 6px}
+label:first-child{margin-top:0}
+input,select,textarea{width:100%;padding:12px;border:1px solid #b9cfcc;border-radius:10px;font-size:16px;font-family:inherit;background:#fff}
+textarea{min-height:64px;line-height:1.5}
+.row{display:flex;gap:10px}.row>div{flex:1}
+button{width:100%;padding:16px;border:0;border-radius:14px;font-size:18px;font-weight:700;margin-bottom:10px;cursor:pointer;font-family:inherit}
+.main{background:#0a7a4b;color:#fff}
+.main:disabled{background:#9db8ad}
+.pass2{background:#0b5563;color:#fff}
+.pass2:disabled{background:#8fb0b5}
+.stop{background:#c0392b;color:#fff;display:none}
+.cont{background:#e67e22;color:#fff;display:none}
+.sub{background:#fff;color:#0b5563;border:2px solid #0b5563;font-size:16px;padding:13px}
+.btnrow{display:flex;gap:10px}.btnrow button{flex:1}
+#out{white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:15.5px;min-height:120px}
+.hint{font-size:13px;color:#567;margin-top:8px;line-height:1.55}
+.status{font-size:14px;color:#0b5563;font-weight:600;margin-bottom:8px;min-height:20px}
+.notice{font-size:14px;color:#8a5a00;background:#fff6e0;border:1px solid #ecd28a;border-radius:10px;padding:10px 12px;margin-bottom:10px;display:none;line-height:1.5}
+.radio{display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.radio label{flex:1;min-width:150px;display:flex;align-items:center;gap:8px;border:2px solid #b9cfcc;border-radius:12px;padding:12px;margin:0;cursor:pointer;color:#123;font-weight:600}
+.radio input{width:auto}
+.hist-item{border:1px solid #d7e5e2;border-radius:12px;padding:12px;margin-bottom:10px}
+.hist-item b{display:block;font-size:15px;color:#0b2a4a}
+.hist-item span{font-size:12.5px;color:#567}
+.hist-item .btnrow{margin-top:8px}
+.hist-item button{padding:9px;font-size:14px;margin-bottom:0}
+.del{color:#c0392b!important;border-color:#c0392b!important}
+h2{margin:0 0 10px;color:#0b5563;font-size:19px}
+h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
+</style></head><body>
+<header>
+<h1>Notes Generator</h1>
+<p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
+<div class="ver">S.Raj Solutions · v2 · 2026-12-29</div>
+</header>
+<main>
+
+<div class="card">
+<div class="row">
+<div><label>Class</label>
+<select id="cls">
+<option>6</option><option>7</option><option>8</option><option>9</option>
+<option selected>10</option><option>11</option><option>12</option>
+</select></div>
+<div><label>Board</label>
+<select id="board">
+<option selected>UP Board</option><option>CBSE</option>
+</select></div>
+</div>
+<label>Subject (विषय)</label>
+<input id="subject" list="subjects" placeholder="जैसे: Mathematics" value="Mathematics">
+<datalist id="subjects">
+<option value="Mathematics"><option value="Science"><option value="Physics">
+<option value="Chemistry"><option value="Biology"><option value="Social Science">
+<option value="English"><option value="Hindi">
+</datalist>
+<div class="row">
+<div style="flex:0 0 110px"><label>Chapter No.</label>
+<input id="chapNo" inputmode="numeric" placeholder="जैसे: 1"></div>
+<div><label>Chapter का नाम</label>
+<input id="chapName" placeholder="जैसे: Real Numbers"></div>
+</div>
+<label>Extra instruction (चाहो तो)</label>
+<textarea id="extra" placeholder="जैसे: word problems ज़्यादा रखना / सिर्फ़ board pattern पर ध्यान देना"></textarea>
+</div>
+
+<button class="main" id="pass1Btn" onclick="generate('pass1')">Pass 1: Notes बनाओ</button>
+<button class="pass2" id="pass2Btn" onclick="generate('pass2')">Pass 2: प्रश्न बनाओ (21)</button>
+<button class="stop" id="stopBtn" onclick="stopGen()">रुको (Stop)</button>
+<button class="cont" id="contBtn" onclick="generate('continue')">आगे जारी रखो</button>
+
+<div class="card">
+<h2>Notes</h2>
+<div class="notice" id="notice"></div>
+<div class="status" id="status">पहले Pass 1 दबाओ — notes बनते हुए यहाँ दिखेंगे। Pass 1 पूरा होने पर Pass 2 दबाओ, 21 प्रश्न नीचे जुड़ जाएँगे।</div>
+<div id="out"></div>
+<div class="btnrow" style="margin-top:14px">
+<button class="sub" onclick="copyOut()">Copy करो</button>
+<button class="sub" onclick="downloadMd()">Download .md</button>
+</div>
+</div>
+
+<div class="card">
+<h3>Save किए chapter</h3>
+<div id="history"><p class="hint">अभी कोई chapter save नहीं है। Notes बनते ही अपने आप save हो जाएगा।</p></div>
+</div>
+
+<div class="card">
+<h3>Setting (एक बार की)</h3>
+<label>कौन-सा AI इस्तेमाल होगा?</label>
+<div class="radio">
+<label><input type="radio" name="provider" value="glm" checked onchange="saveSettings()"> GLM / Z.AI (मुफ़्त)</label>
+<label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini (मुफ़्त)</label>
+<label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (paid, बाद में)</label>
+</div>
+<p class="hint">एक AI की limit खत्म हो जाए तो tool खुद दूसरे AI पर चला जाएगा — बस उसकी key नीचे डली होनी चाहिए।</p>
+<label>Z.AI (GLM) की मुफ़्त key</label>
+<input id="zaiKey" type="password" placeholder="Z.AI key यहाँ paste करो" onchange="saveSettings()">
+<p class="hint">z.ai पर बनाई "Notes" वाली key यहाँ एक बार paste कर दो। सिर्फ़ मुफ़्त model (glm-4.7-flash) चलेगा, पैसा नहीं कटेगा।</p>
+<label>Gemini की मुफ़्त key</label>
+<input id="geminiKey" type="password" placeholder="AIza…" onchange="saveSettings()">
+<p class="hint">मुफ़्त key: aistudio.google.com/apikey — Diagnosis tool वाली key यहाँ अपने आप आ जाएगी, दोबारा डालने की ज़रूरत नहीं।</p>
+<label>DeepSeek की key (बाद में, जब balance डालो)</label>
+<input id="deepseekKey" type="password" placeholder="sk-…" onchange="saveSettings()">
+<label>DeepSeek model</label>
+<select id="deepseekModel" onchange="saveSettings()">
+<option value="deepseek-flash" selected>deepseek-flash (सस्ता, तेज़)</option>
+<option value="deepseek-v4-pro">deepseek-v4-pro (reasoning मज़बूत)</option>
+</select>
+<p class="hint">Key सिर्फ़ तुम्हारे phone में save रहती है और सिर्फ़ उसी AI की website को जाती है, कहीं और नहीं।</p>
+</div>
+
+<p class="hint">Notes English में बनेंगे (English में गलती कम होती है)। Check करके Hindi PDF Muse बनाएगा। Mindmap Kimi में अलग से बनेगा।</p>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let controller=null, generating=false, currentText='', currentTitle='', currentId=null, lastFinish='', lastMode='pass1', streamedThisRun=0, baseText='';
+
+/* ---------- providers ---------- */
+const PROVIDERS={
+  glm:{name:'GLM (Z.AI)', keyId:'zaiKey', storage:'zaiKey',
+       url:'https://api.z.ai/api/paas/v4/chat/completions', model:()=>'glm-4.7-flash'},
+  gemini:{name:'Gemini', keyId:'geminiKey', storage:'aiKey'},
+  deepseek:{name:'DeepSeek', keyId:'deepseekKey', storage:'deepseekKey',
+       url:'https://api.deepseek.com/chat/completions', model:()=>$('deepseekModel').value}
+};
+const FALLBACK_ORDER=['glm','gemini','deepseek'];
+function keyOf(p){ return $(PROVIDERS[p].keyId).value.trim(); }
+function provider(){ return document.querySelector('input[name=provider]:checked').value; }
+
+/* ---------- settings: stable localStorage keys ----------
+   Gemini key uses 'aiKey' — same key as Diagnosis Assistant.
+   Z.AI key uses 'zaiKey'. */
+function loadSettings(){
+  if(localStorage.getItem('zaiKey')) $('zaiKey').value=localStorage.getItem('zaiKey');
+  if(localStorage.getItem('aiKey')) $('geminiKey').value=localStorage.getItem('aiKey');
+  if(localStorage.getItem('deepseekKey')) $('deepseekKey').value=localStorage.getItem('deepseekKey');
+  if(localStorage.getItem('deepseekModel')) $('deepseekModel').value=localStorage.getItem('deepseekModel');
+  const p=localStorage.getItem('notesProvider')||'glm';
+  document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
+}
+function saveSettings(){
+  if($('zaiKey').value.trim()) localStorage.setItem('zaiKey',$('zaiKey').value.trim());
+  if($('geminiKey').value.trim()) localStorage.setItem('aiKey',$('geminiKey').value.trim());
+  if($('deepseekKey').value.trim()) localStorage.setItem('deepseekKey',$('deepseekKey').value.trim());
+  localStorage.setItem('deepseekModel',$('deepseekModel').value);
+  localStorage.setItem('notesProvider',provider());
+}
+
+/* ---------- master prompt v2 (two-pass), verbatim ---------- */
+const SYSTEM_PROMPT=`ROLE: Senior UP Board researcher, experienced teacher, NCERT specialist, exam analyst, notes designer. Make complete, accurate, syllabus-based, exam-focused chapter notes for primary preparation. No superficial summary or compression.
+
+LANGUAGE: Entire output in ENGLISH only. Hindi conversion happens later at PDF stage. Do not mix Hindi sentences.
+
+SEQUENCE: Class 10 Science, Maths, Social Science; then Class 12 Physics, Chemistry, Biology. Hindi subject: prescribed UP Board Hindi textbook only, never NCERT substitute. One chapter at a time; wait for approval before next.
+
+SOURCES (hierarchy): 1) Official UP Board syllabus (upmsp.edu.in) = final authority on inclusion. 2) Official NCERT textbook (ncert.nic.in); verify class/subject/chapter/edition/session, never assume old edition. 3) Authentic UP Board papers, latest 5 years. 4) Official marking schemes. 5) Govt/credible sources only for clarification.
+Never invent textbook reference, PYQ, frequency or marks. Unverified = [CHECK] once only. Page number only if certain, else only [NCERT]. State assumed academic session at top.
+
+PYQ STRICT RULE: You do not have actual papers. Give NO years/frequency/marks as facts. Section 2 = trend only (repeatedly important topics, suitable formats, marks weight), with one [CHECK] that exact PYQ verification is pending. Every question labelled [EXPECTED QUESTION]. [ACTUAL PYQ] forbidden unless user supplies the paper.
+
+STRUCTURE:
+S1 SYLLABUS: included topics, excluded/deleted topics, special-attention subtopics. Deleted topics never examinable; if mentioned, label BONUS/EXTRA PRACTICE, no questions from them.
+S2 EXAM TREND: per PYQ rule above.
+S3 COMPLETE NOTES: every syllabus topic. Per concept: A textbook definition (faithful paraphrase if long), B simple explanation for first-time learner, C detailed understanding (meaning, principle, reasoning, characteristics, examples, applications, related concepts, cause-effect), D exam relevance, E source tag near fact: [NCERT]/[UPMSP SYLLABUS]/[MARKING SCHEME]/[CHECK]. Do not compress depth.
+S4 FORMULAS/FACTS: formulas with symbol meanings, SI units, where/when used, example; laws, reactions, equations, constants, dates, definitions, scientists, geo facts, constitutional provisions as applicable, with source tags.
+S5 TABLES/DIAGRAMS: detailed placeholders [TABLE: rows/columns], [DIAGRAM: name, labels, what it shows], [FLOWCHART: sequence]. Full table in ONE place only; refer elsewhere, never repeat.
+S6 EXAM TRAPS: confused concepts, similar formulas, wrong definitions, calculation/unit errors, terminology, diagram labels, incomplete answers, key distinctions + how to avoid. Never call a correct method wrong.
+S7 QUESTIONS: made in PASS 2 only (see WORKFLOW). Exactly 21, all fully solved, answer length matched to marks: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning.
+S8 QUICK REVISION: definitions, formulas, key facts, reactions, differences, tested concepts, dates/figures.
+End: truthful QUALITY CHECK (will be verified) + metadata (class, subject, chapter, level, estimated pages, sample pages).
+
+NO MINDMAP: never include mindmap/outline; made separately in another tool.
+
+QUESTION QUALITY (non-negotiable):
+1. Solve every example/question before including; verify by substituting answer back.
+2. No failed attempts, thinking traces, or "inconsistent/skip this" lines. Only correct questions, correct solutions.
+3. MCQ exactly ONE correct option; check all four; wrong options truly wrong, not right answer in another form (equivalent ratio/root/identity = correct).
+4. Word-problem answers integer/realistic (whole ages/speeds/lengths); if fractional, change numbers.
+5. Practice questions different from worked examples; same example max twice in chapter.
+6. No incomplete/truncated lines, especially tables/traps.
+7. No citation numbers like [[23]], no emoji/decoration.
+8. Cover all question types of chapter, not only easy ones.
+
+SUBJECT FOCUS: Physics/Science principles, laws, derivations, units, numericals. Chemistry reactions, equations, properties, trends. Biology processes, structures, diagrams, terminology. Maths step-by-step solutions, proofs. Social Science chronology, cause-effect, maps, institutions. Hindi: sar, lekhak parichay, shabdaarth, bhaavaarth, vyaakhya, prashn-uttar, vyaakaran.
+
+WORKFLOW (TWO PASSES, compulsory): Confirm session/syllabus/edition/chapter boundary first. PASS 1: write S1-S6 and S8 only (notes + worked examples), then STOP and wait. PASS 2: only when user says "now questions", write S7. Before writing S7, list every worked example used in Pass 1; no practice question may repeat any of them (same numbers or same question). If user gives PDF/paper, examine it first. If too long, split into numbered Parts without compressing; never skip sections silently.
+
+PRINCIPLE: Accuracy over quantity. Syllabus over extra information. Understanding over rote. Authentic trend over speculation. Detailed enough to understand, accurate enough to trust.`;
+
+function chapterLine(){
+  return `${$('board').value} Class ${$('cls').value} ${$('subject').value.trim()}, Chapter ${$('chapNo').value.trim()}: ${$('chapName').value.trim()}. Academic session 2026-27.`;
+}
+function pass1Prompt(){
+  let p=`Prepare chapter notes for: ${chapterLine()}\n\nPASS 1 ONLY: Write S1, S2, S3, S4, S5, S6 and S8 (notes + worked examples), following the structure and all rules exactly. Do NOT write S7 questions now. After S8, give the QUALITY CHECK and metadata for Pass 1, then STOP and wait.`;
+  const extra=$('extra').value.trim();
+  if(extra) p+=`\n\nExtra instruction from the teacher: ${extra}`;
+  return p;
+}
+function pass2Prompt(){
+  return `now questions\n\nPASS 2: Write S7 QUESTIONS for this chapter. FIRST list every worked example used in Pass 1 above. Then write exactly 21 questions, all fully solved, answer length matched to marks: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Every question labelled [EXPECTED QUESTION]. NO practice question may repeat any worked example from Pass 1 (same numbers or same question). Follow all QUESTION QUALITY rules. End with a truthful QUALITY CHECK for S7.`;
+}
+function continuePrompt(){
+  if(lastMode==='pass2')
+    return 'Continue S7 EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete all remaining questions (total exactly 21) and the S7 quality check.';
+  return 'Continue Pass 1 EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete the remaining sections among S1-S6 and S8, then QUALITY CHECK and metadata, then STOP. Do not write S7 questions.';
+}
+/* message list shared by all providers */
+function buildMessages(mode){
+  const msgs=[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:pass1Prompt()}];
+  if(mode==='pass2'||mode==='continue'){
+    msgs.push({role:'assistant',content:baseText});
+    msgs.push({role:'user',content:mode==='pass2'?pass2Prompt():continuePrompt()});
+  }
+  return msgs;
+}
+function titleText(){
+  return `${$('board').value} Class ${$('cls').value} ${$('subject').value.trim()} — Chapter ${$('chapNo').value.trim()}: ${$('chapName').value.trim()}`;
+}
+
+/* ---------- generation with auto-fallback ---------- */
+async function generate(mode){
+  if(generating) return;
+  saveSettings();
+  if(!$('subject').value.trim()||!$('chapNo').value.trim()||!$('chapName').value.trim()){
+    alert('Subject, Chapter No. और Chapter का नाम — तीनों भरो।'); return;
+  }
+  if(mode==='pass2' && currentText.trim().length<200){
+    alert('पहले Pass 1 से notes बनाओ, फिर Pass 2 दबाओ।'); return;
+  }
+  if(mode==='continue' && !currentText.trim()){
+    alert('जारी रखने के लिए पहले Pass 1 बनाओ।'); return;
+  }
+  const chosen=provider();
+  const order=[chosen].concat(FALLBACK_ORDER.filter(p=>p!==chosen));
+  const usable=order.filter(p=>keyOf(p));
+  if(!usable.length){
+    alert('पहले नीचे Setting में किसी AI की key डालो — सबसे पहले Z.AI (GLM) की मुफ़्त key।');
+    window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+    return;
+  }
+  if(mode==='pass1'){ currentText=''; currentId=null; currentTitle=titleText(); $('out').innerText=''; }
+  baseText=currentText;
+  lastMode=(mode==='continue')?lastMode:mode;
+  hideNotice();
+  $('contBtn').style.display='none';
+  setGenerating(true);
+  controller=new AbortController();
+  lastFinish='';
+  let lastError=null, lastProv=usable[0];
+  for(let i=0;i<usable.length;i++){
+    const prov=usable[i]; lastProv=prov;
+    streamedThisRun=0;
+    currentText=baseText;
+    $('out').innerText=currentText;
+    if(i===0){
+      setStatus(mode==='pass1'?'Pass 1: notes बन रहे हैं ('+PROVIDERS[prov].name+')… text लगातार आएगा।'
+               :mode==='pass2'?'Pass 2: 21 प्रश्न बन रहे हैं ('+PROVIDERS[prov].name+')…'
+               :'आगे जारी हो रहा है ('+PROVIDERS[prov].name+')…');
+    }
+    try{
+      if(prov==='gemini') await streamGemini(keyOf(prov),buildMessages(mode));
+      else await streamOpenAI(prov,keyOf(prov),buildMessages(mode));
+      finishUp(false,mode);
+      return;
+    }catch(e){
+      if(e.name==='AbortError'){ finishUp(true,mode); return; }
+      lastError=e;
+      const retryable = streamedThisRun===0 && (e.status===429||e.status===402||(e.status>=500&&e.status<600)||e instanceof TypeError);
+      if(retryable && i<usable.length-1){
+        const next=usable[i+1];
+        showNotice('⚠️ '+PROVIDERS[prov].name+' की limit/connection में दिक्कत आई, इसलिए अब '+PROVIDERS[next].name+' से बनाया जा रहा है।');
+        continue;
+      }
+      break;
+    }
+  }
+  /* all providers failed, or partial output streamed */
+  setGenerating(false);
+  currentText=baseText+(streamedThisRun>0?currentText.slice(baseText.length):'');
+  if(streamedThisRun>0){
+    $('out').innerText=currentText;
+    setStatus('');
+    showNotice(errorHindi(lastError,lastProv)+' जितना बन चुका है वो ऊपर save है — "आगे जारी रखो" दबाकर वहीं से आगे बनाओ।');
+    if(currentText.length>200) saveHistory();
+    $('contBtn').style.display='block';
+  }else{
+    currentText=baseText;
+    $('out').innerText=(baseText?baseText+'\n\n':'')+errorHindi(lastError,lastProv);
+    setStatus('');
+    if(baseText.length>200){ saveHistory(); $('contBtn').style.display='block'; }
+  }
+}
+function setGenerating(on){
+  generating=on;
+  $('pass1Btn').disabled=on;
+  $('pass2Btn').disabled=on;
+  $('pass1Btn').innerText=on?'बन रहा है…':'Pass 1: Notes बनाओ';
+  $('stopBtn').style.display=on?'block':'none';
+}
+function setStatus(t){ $('status').innerText=t; }
+function showNotice(t){ const n=$('notice'); n.innerText=t; n.style.display='block'; }
+function hideNotice(){ $('notice').style.display='none'; }
+function wordCount(t){ const m=t.trim().match(/\S+/g); return m?m.length:0; }
+function appendChunk(t){
+  if(streamedThisRun===0 && lastMode==='pass2' && baseText.trim()){
+    currentText=baseText.replace(/\s+$/,'')+'\n\n---\n\n';
+  }
+  streamedThisRun+=t.length;
+  currentText+=t;
+  $('out').innerText=currentText;
+  setStatus('बन रहा है… अब तक '+wordCount(currentText).toLocaleString('en-IN')+' शब्द');
+}
+function finishUp(stopped,mode){
+  setGenerating(false);
+  const truncated = stopped || lastFinish==='MAX_TOKENS' || lastFinish==='length';
+  if(currentText.length>200) saveHistory();
+  if(truncated && currentText.length>0){
+    setStatus('अधूरा रुका है ('+wordCount(currentText).toLocaleString('en-IN')+' शब्द)। "आगे जारी रखो" दबाओ, वहीं से आगे बनेगा।');
+    $('contBtn').style.display='block';
+  }else if(lastMode==='pass1'){
+    setStatus('Pass 1 तैयार है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। अब "Pass 2: प्रश्न बनाओ (21)" दबाओ।');
+    $('contBtn').style.display='none';
+  }else{
+    setStatus('पूरा chapter तैयार है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। Copy या Download करके Muse को भेजो, Hindi PDF बनेगी।');
+    $('contBtn').style.display='none';
+  }
+}
+function stopGen(){ if(controller) controller.abort(); }
+
+async function readSSE(response,onData){
+  const reader=response.body.getReader();
+  const decoder=new TextDecoder();
+  let buf='';
+  while(true){
+    const {done,value}=await reader.read();
+    if(done) break;
+    buf+=decoder.decode(value,{stream:true});
+    let idx;
+    while((idx=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
+      if(line.startsWith('data:')){
+        const data=line.slice(5).trim();
+        if(data && data!=='[DONE]'){ try{ onData(JSON.parse(data)); }catch(_){} }
+      }
+    }
+  }
+}
+async function streamGemini(key,msgs){
+  const contents=[];
+  msgs.forEach(m=>{
+    if(m.role==='system') return;
+    contents.push({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]});
+  });
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse&key='+encodeURIComponent(key),{
+    method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+    body:JSON.stringify({
+      systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
+      contents:contents,
+      generationConfig:{temperature:0.4,maxOutputTokens:65536}
+    })
+  });
+  if(!r.ok){ let msg='HTTP '+r.status; try{const j=await r.json(); msg=(j.error&&j.error.message)||msg;}catch(_){} const e=new Error(msg); e.status=r.status; throw e; }
+  await readSSE(r,j=>{
+    const c=j.candidates&&j.candidates[0];
+    if(!c) return;
+    if(c.finishReason) lastFinish=c.finishReason;
+    const parts=(c.content&&c.content.parts)||[];
+    parts.forEach(p=>{ if(p.text) appendChunk(p.text); });
+  });
+}
+/* GLM (Z.AI) and DeepSeek: OpenAI-compatible streaming */
+async function streamOpenAI(prov,key,msgs){
+  const r=await fetch(PROVIDERS[prov].url,{
+    method:'POST',signal:controller.signal,
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+    body:JSON.stringify({model:PROVIDERS[prov].model(),messages:msgs,stream:true,temperature:0.4,max_tokens:16000})
+  });
+  if(!r.ok){ let msg='HTTP '+r.status; try{const j=await r.json(); msg=(j.error&&j.error.message)||msg;}catch(_){} const e=new Error(msg); e.status=r.status; throw e; }
+  await readSSE(r,j=>{
+    const c=j.choices&&j.choices[0];
+    if(!c) return;
+    if(c.finish_reason) lastFinish=c.finish_reason;
+    const t=c.delta&&c.delta.content;
+    if(t) appendChunk(t);
+  });
+}
+function errorHindi(e,prov){
+  const name=PROVIDERS[prov].name;
+  const m=((e&&e.message)||'').toLowerCase();
+  if(e&&e.status===429||m.includes('quota')||m.includes('rate')||m.includes('limit'))
+    return '⚠️ '+name+' की limit खत्म हो गई है। कुछ देर बाद फिर try करो, या Setting में दूसरा AI चुनो (उसकी key डली हो तो tool खुद भी बदल जाता है)।';
+  if(e&&(e.status===400||e.status===401||e.status===403)||m.includes('api key')||m.includes('invalid')||m.includes('authentication'))
+    return '⚠️ '+name+' की key गलत लग रही है। Setting में key check करके दोबारा डालो। ('+(e?e.message:'')+')';
+  if(e&&e.status===402||m.includes('balance')||m.includes('insufficient'))
+    return '⚠️ '+name+' account में balance खत्म है। GLM या Gemini (मुफ़्त) चुनो।';
+  if(e instanceof TypeError||m.includes('fetch')||m.includes('network'))
+    return '⚠️ Internet connection में दिक्कत है। Connection check करके दोबारा try करो।';
+  return '⚠️ गलती हुई ('+name+'): '+(e?e.message:'')+'\nदोबारा try करो। बार-बार हो तो screenshot Muse को भेजो।';
+}
+
+/* ---------- copy / download ---------- */
+function copyOut(){
+  if(!currentText){ alert('अभी notes बने नहीं हैं।'); return; }
+  navigator.clipboard.writeText(currentText).then(()=>alert('Copy हो गया। अब Muse को paste कर दो।'));
+}
+function downloadMd(){
+  if(!currentText){ alert('अभी notes बने नहीं हैं।'); return; }
+  const safe=(currentTitle||'notes').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase();
+  const blob=new Blob([currentText],{type:'text/markdown'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=safe+'.md'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
+/* ---------- history ---------- */
+function getHistory(){ try{return JSON.parse(localStorage.getItem('notesHistory')||'[]');}catch(_){return[];} }
+function saveHistory(){
+  let a=getHistory();
+  if(currentId){
+    const i=a.findIndex(x=>x.id===currentId);
+    if(i>=0){ a[i].text=currentText; a[i].date=new Date().toLocaleString('hi-IN'); }
+    else a.unshift({id:currentId,title:currentTitle,date:new Date().toLocaleString('hi-IN'),text:currentText});
+  }else{
+    currentId=Date.now();
+    a.unshift({id:currentId,title:currentTitle,date:new Date().toLocaleString('hi-IN'),text:currentText});
+  }
+  try{ localStorage.setItem('notesHistory',JSON.stringify(a.slice(0,30))); }
+  catch(_){ try{ localStorage.setItem('notesHistory',JSON.stringify(a.slice(0,10))); }catch(__){} }
+  renderHistory();
+}
+function renderHistory(){
+  const a=getHistory(), box=$('history');
+  if(!a.length){ box.innerHTML='<p class="hint">अभी कोई chapter save नहीं है। Notes बनते ही अपने आप save हो जाएगा।</p>'; return; }
+  box.innerHTML='';
+  a.forEach(item=>{
+    const d=document.createElement('div'); d.className='hist-item';
+    const b=document.createElement('b'); b.innerText=item.title;
+    const s=document.createElement('span'); s.innerText=item.date+' · '+wordCount(item.text).toLocaleString('en-IN')+' शब्द';
+    const row=document.createElement('div'); row.className='btnrow';
+    const open=document.createElement('button'); open.className='sub'; open.innerText='खोलो';
+    open.onclick=()=>{
+      currentText=item.text; currentTitle=item.title; currentId=item.id;
+      $('out').innerText=currentText;
+      setStatus('Save किया chapter खुला है — '+wordCount(currentText).toLocaleString('en-IN')+' शब्द। Pass 2 बाकी हो तो "Pass 2" दबाओ।');
+      $('contBtn').style.display='block';
+      window.scrollTo({top:0,behavior:'smooth'});
+    };
+    const del=document.createElement('button'); del.className='sub del'; del.innerText='हटाओ';
+    del.onclick=()=>{
+      if(!confirm('ये chapter हटाएँ?')) return;
+      localStorage.setItem('notesHistory',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));
+      renderHistory();
+    };
+    row.appendChild(open); row.appendChild(del);
+    d.appendChild(b); d.appendChild(s); d.appendChild(row);
+    box.appendChild(d);
+  });
+}
+
+loadSettings();
+renderHistory();
+</script></body></html>
