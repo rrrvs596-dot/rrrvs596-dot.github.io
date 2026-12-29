@@ -109,8 +109,8 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <input id="deepseekKey" type="password" placeholder="sk-…" onchange="saveSettings()">
 <label>DeepSeek model</label>
 <select id="deepseekModel" onchange="saveSettings()">
-<option value="deepseek-v4.1-flash-1214" selected>DeepSeek V4.1 Flash 1214</option>
-<option value="deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017</option>
+<option value="deepseek-v4.1-flash-1214">DeepSeek V4.1 Flash 1214</option>
+<option value="deepseek-v4.1-flash-1017" selected>DeepSeek V4.1 Flash 1017</option>
 </select>
 <label>Groq key (Voice)</label>
 <input id="groqKey" type="password" placeholder="gsk_…" onchange="saveSettings()">
@@ -889,7 +889,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v27: server key sync (PIN) ----------
+/* ---------- v28: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -942,7 +942,7 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v27: if this browser is missing keys, pull them from the server.
+/* v28: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
   const missing=!keyOf('deepseek')||!keyOf('gemini');
