@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v13 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v14 · 2026-12-29</div>
 </header>
 <main>
 
@@ -241,7 +241,7 @@ NO MINDMAP: never include mindmap/outline; made separately in another tool.
 QUESTION QUALITY (non-negotiable, checked silently):
 1. Solve every example/question before including; verify by substituting answer back.
 2. No failed attempts, thinking traces, or "inconsistent/skip this" lines. Only correct questions, correct solutions.
-3. MCQ exactly ONE correct option; check all four; wrong options truly wrong, not right answer in another form (equivalent ratio/root/identity = correct).
+3. MCQ ACCURACY SCAN (compulsory, silent, before printing): solve every MCQ yourself first. Then check EACH of the four options separately against the question — substitute/test every option, do not stop at the first correct-looking one. Watch EQUIVALENT FORMS: an option written differently can still be correct (e.g. tan 30 degrees = cot 60 degrees, sin 60 degrees = cos 30 degrees, sin A = cos(90-A), equal roots/ratios in another form, an identity rearranged). Watch RECIPROCAL PAIRS carefully: sec A = 1/cos A (NOT 1/sin A), cosec A = 1/sin A (NOT 1/cos A), cot A = 1/tan A. Exactly ONE option may be correct; the other three must be truly wrong under every equivalent form. If the statement/identity in the question is true for ALL angles/values (so more than one option, or every option, satisfies it), the question is INVALID — discard and replace it with a different question. If two options turn out correct, change the wrong-side option values until only one survives, then re-scan. Never print self-correction text in any solution (no "wait", "actually", "let me recheck", crossed-out attempts) — solve silently, print only the clean final solution.
 4. Word-problem answers integer/realistic (whole ages/speeds/lengths); if fractional, change numbers.
 5. Practice questions different from worked examples; same example max twice in chapter.
 6. No incomplete/truncated lines, especially tables/traps.
@@ -250,6 +250,8 @@ QUESTION QUALITY (non-negotiable, checked silently):
 9. DUPLICATE SCAN (compulsory, silent): before writing Pass 2, internally list (a) every worked example from Pass 1 with its numbers, (b) each of the 21 planned questions with its numbers/angle/values. Cross-check the two lists and the 21 among themselves. NO practice question may reuse a worked example's numbers, angle or values in any form. NO two practice questions may test the same value or fact (e.g. if an MCQ asks sin 60 degrees, no very-short/short question may ask sin 60 degrees again). Same concept with genuinely different numbers and a different skill is allowed; same value repeated is not. Replace any duplicate before printing.
 10. STANDARD-VALUE RECALL LIMIT: trivial direct-recall questions (e.g. "value of sin 60 degrees", "value of tan 45 degrees", direct formula/definition recall) may appear at most 2 times in the whole set of 21. All other questions must require applying, combining, proving or reasoning — not just remembering one value.
 11. CHAPTER BOUNDARY IN QUESTIONS: questions may use ONLY topics/formulas of this NCERT chapter. Forbidden example (Class 10 Introduction to Trigonometry): double-angle/half-angle identities (sin 2A, cos 2A, tan 2A), sum/difference formulas sin(A+B)/cos(A-B), radians, general solution, graphs of trig functions — these are Class 11 and must never appear in notes, examples or questions. Same principle every chapter: if a formula is first taught in a later class/chapter, it is out of scope here, even as a "long question".
+12. PATTERN REPEAT BAN: the same question PATTERN or TECHNIQUE may appear at most ONCE in the whole set of 21, even with different numbers/angles. (Example of the flaw: "complementary-angle ratio product/quotient equals 1" type questions appearing 3 times in one set — forbidden; use that pattern once, then choose different patterns.) Before printing, silently tag each planned question with its pattern/technique and replace every repeated pattern. Cover many different patterns across the chapter instead of repeating a favourite one.
+13. SAME TRIANGLE / SAME SETUP BAN: no two questions may use the same triangle, same side lengths, same angle set or same setup (e.g. the same 3-4-5 triangle, or the same given ratio) — in practice questions among themselves, and also versus worked examples. A worked example's expression/identity may not be reused in a practice question even with terms swapped, signs flipped or sides exchanged; that is the same question in disguise. Change the whole setup, not just the order of terms.
 
 SUBJECT FOCUS: Physics/Science principles, laws, derivations, units, numericals. Chemistry reactions, equations, properties, trends. Biology processes, structures, diagrams, terminology. Maths step-by-step solutions, proofs. Social Science chronology, cause-effect, maps, institutions. Hindi: sar, lekhak parichay, shabdaarth, bhaavaarth, vyaakhya, prashn-uttar, vyaakaran.
 
@@ -259,7 +261,7 @@ PRINCIPLE: Accuracy over quantity. Syllabus over extra information. Understandin
 
 HARD RULES (non-negotiable, checked before approval):
 1. DEPTH: Pass 1 must be detailed, never thin or summary-like. At least 6 worked examples covering every question type of the chapter; at least 10 common mistakes; detailed understanding full for every concept. Theory quality is NEVER decided by word count. There is no word target, floor or limit. Notes are complete only when a student one class below can explain back, in easy language, every concept's meaning, origin/derivation, use, wrong use and hand-check, with no unexplained term or jump. Length follows understanding: write as long as needed for that clarity — no padding to reach a number, and never stop early while any doubt a student could have remains unanswered.
-2. NO REPEAT ANYWHERE: Practice questions must differ from worked examples AND from each other. The same equation, numbers, angle or value twice is forbidden even if the method or question type differs (MCQ sin 60 degrees + very-short sin 60 degrees = duplicate, forbidden). No practice question may reuse worked-example numbers. Standard-value/direct-recall questions: maximum 2 in the full set of 21. Before finishing, silently run the duplicate scan (worked examples vs 21, and 21 vs each other) and replace every clash.
+2. NO REPEAT ANYWHERE: Practice questions must differ from worked examples AND from each other. The same equation, numbers, angle or value twice is forbidden even if the method or question type differs (MCQ sin 60 degrees + very-short sin 60 degrees = duplicate, forbidden). No practice question may reuse worked-example numbers. Standard-value/direct-recall questions: maximum 2 in the full set of 21. Same question pattern/technique at most once in the 21 (e.g. complementary-ratio-equals-1 type only once). Same triangle/side-lengths/setup never twice, and never the worked example's expression reused with terms swapped. Before finishing, silently run the duplicate + pattern scan (worked examples vs 21, and 21 vs each other) and replace every clash. MCQ ACCURACY SCAN also compulsory: solve each MCQ, test all four options separately including equivalent forms (tan30=cot60, sin60=cos30) and reciprocal pairs (sec=1/cos not 1/sin, cosec=1/sin); exactly one correct; identity true for all angles = invalid question, replace it; no self-correction text in solutions.
 3. NO MARKS CLAIMS: Never state marks per question type (no "1 mark/2 marks/4 marks/6 marks" labels or marks weight) unless the user supplied the marking scheme. Label question sections only by type and count.
 4. CHAPTER BOUNDARY STRICT: Only topics of this NCERT chapter, in notes, examples AND questions. Do not import other chapters' or later classes' formulas or methods (e.g. sum/product of roots belongs to Polynomials, not Quadratic Equations; double-angle identities cos 2A/sin 2A and sum-difference formulas belong to Class 11, not Class 10 Trigonometry). Deleted topics: silently exclude them — do not teach them and do not mention them. If unsure whether a topic belongs to this chapter, leave it out.
 5. TABLES FILLED: Tables must contain actual filled values in markdown table form, not only placeholders. Diagram/flowchart placeholders may remain as placeholders.
@@ -295,11 +297,11 @@ function pass1Prompt(){
   return p;
 }
 function pass2Prompt(){
-  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
+  return `now questions\n\nPASS 2: Write ONLY the 21 practice questions for this chapter, grouped by type with a simple heading per group: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Never state marks. Nothing before the questions, nothing after them: no worked-examples list, no tags on questions, no quality check, no metadata.\n\nSOLUTIONS COMPULSORY: EVERY question must be followed immediately by its full step-by-step solution and final answer — a question without solution is forbidden, including MCQ and very short. MCQ: correct option + working + one short line why each other option is wrong. Solution length follows clarity only: show every step and reasoning a student needs, however long that takes; never pad.\n\nDUPLICATE SCAN (silent, before writing): list Pass 1 worked examples with their numbers, and your 21 planned questions with their numbers/angles/values. No practice question may reuse worked-example numbers. No two practice questions may test the same value/fact (e.g. sin 60 degrees in MCQ and again in very short = forbidden). Standard-value/direct-recall questions maximum 2 in the whole set; the rest must apply/combine/prove/reason. Replace every duplicate before printing. PATTERN SCAN (silent): tag each question with its pattern/technique — same pattern at most ONCE in the 21 (e.g. complementary-angle ratio = 1 type only once, not 3 times). Same triangle/side lengths/setup never twice; worked example expression never reused even with terms swapped.\n\nMCQ ACCURACY SCAN (silent, before printing): solve every MCQ; test EACH option separately; equivalent forms count as correct (tan 30 = cot 60, sin 60 = cos 30); reciprocal pairs: sec = 1/cos (not 1/sin), cosec = 1/sin. Exactly ONE option correct; if an identity/statement is true for all angles, the question is invalid — replace it. No self-correction text in solutions.\n\nCHAPTER BOUNDARY: only this NCERT chapter's topics. E.g. Class 10 Trigonometry: NO double-angle (sin 2A, cos 2A), NO sum/difference formulas, NO radians — Class 11 topics are forbidden in every question. Follow all QUESTION QUALITY rules, checked silently.`;
 }
 function continuePrompt(){
   if(lastMode==='pass2')
-    return 'Continue the 21 questions EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete all remaining questions (total exactly 21), EVERY question with its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). No duplicate values among questions or with worked examples; standard-value recall maximum 2 total; only this chapter topics, no later-class formulas. No tags, no quality check, no metadata at the end.';
+    return 'Continue the 21 questions EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete all remaining questions (total exactly 21), EVERY question with its full step-by-step solution and final answer (MCQ: correct option, working, why other options wrong). No duplicate values, patterns (same technique at most once in 21), triangles/setups among questions or with worked examples (no worked-example expression reused with terms swapped); standard-value recall maximum 2 total; MCQ accuracy scan: solve each MCQ, test all four options incl. equivalent forms (tan30=cot60, sin60=cos30) and reciprocals (sec=1/cos, cosec=1/sin), exactly one correct, identity true for all angles = replace question, no self-correction text; only this chapter topics, no later-class formulas. No tags, no quality check, no metadata at the end.';
   return 'Continue the notes EXACTLY from where you stopped. Do not repeat anything already written, do not restart, do not summarise. Complete the remaining parts (concepts, worked examples, Formula Summary, tables/diagrams, Common Mistakes, Quick Revision) with the same THEORY QUALITY and SELF-STUDY STANDARD (quality judged only by simplified easy-language explanation, never word count; every concept A-D complete only when a younger student can explain it back — meaning/origin/symbols/use/wrong-use/hand-check visibly labelled, Check yourself after each concept). Refined textbook look only: no meta paragraphs, source tags, exam trend, quality check or metadata. Do not write practice questions.';
 }
 /* message list shared by all providers */
@@ -348,6 +350,7 @@ async function generate(mode){
   lastFinish='';
   let lastError=null, lastProv=usable[0]; const failures=[];
   let busyRetries=0; const BUSY_WAITS=[15000,30000,45000];
+  let emptyRetries=0;
   for(let i=0;i<usable.length;i++){
     const prov=usable[i]; lastProv=prov;
     streamedThisRun=0;
@@ -361,6 +364,19 @@ async function generate(mode){
     try{
       if(prov==='gemini') await streamGemini(keyOf(prov),buildMessages(mode));
       else await streamOpenAI(prov,keyOf(prov),buildMessages(mode));
+      /* EMPTY OUTPUT guard: stream finished with 0/very few words and no
+         error — never report that as success. Retry same provider once,
+         then fall back to next provider. */
+      if(wordCount(currentText.slice(baseText.length))<20){
+        const emptyErr=new Error('empty output'); emptyErr.status=0;
+        if(i===0 && emptyRetries<1){
+          emptyRetries++;
+          setStatus(PROVIDERS[prov].name+' से खाली जवाब आया, दोबारा try कर रहा हूँ…');
+          currentText=baseText; $('out').innerText=currentText;
+          i--; continue;
+        }
+        throw emptyErr;
+      }
       finishUp(false,mode);
       return;
     }catch(e){
@@ -376,7 +392,7 @@ async function generate(mode){
       }
       lastError=e;
       failures.push({prov:prov,detail:errorDetail(e)});
-      const retryable = streamedThisRun===0 && (e.status===429||e.status===402||(e.status>=500&&e.status<600)||e instanceof TypeError);
+      const retryable = (streamedThisRun===0||e.message==='empty output') && (e.status===429||e.status===402||e.status===0||(e.status>=500&&e.status<600)||e instanceof TypeError);
       if(retryable && i<usable.length-1){
         const next=usable[i+1];
         showNotice('⚠️ '+PROVIDERS[prov].name+' error: '+errorDetail(e)+'\nइसलिए अब '+PROVIDERS[next].name+' से बनाया जा रहा है।');
@@ -387,8 +403,9 @@ async function generate(mode){
   }
   /* all providers failed, or partial output streamed */
   setGenerating(false);
-  currentText=baseText+(streamedThisRun>0?currentText.slice(baseText.length):'');
-  if(streamedThisRun>0){
+  const gotWords=wordCount(currentText.slice(baseText.length));
+  currentText=baseText+(gotWords>=20?currentText.slice(baseText.length):'');
+  if(gotWords>=20){
     $('out').innerText=currentText;
     setStatus('');
     showNotice(errorHindi(lastError,lastProv)+' जितना बन चुका है वो ऊपर save है — "आगे जारी रखो" दबाकर वहीं से आगे बनाओ।');
@@ -530,6 +547,8 @@ function errorDetail(e){
 function errorHindi(e,prov){
   const name=PROVIDERS[prov].name;
   const m=((e&&e.message)||'').toLowerCase();
+  if(m.includes('empty output'))
+    return '⚠️ '+name+' से खाली जवाब आया (notes नहीं बने)। दोबारा Pass दबाकर try करो; बार-बार हो तो Setting में दूसरा AI चुनो।';
   if(e&&e.status===429||m.includes('quota')||m.includes('rate')||m.includes('limit'))
     return '⚠️ '+name+' की limit खत्म हो गई है। कुछ देर बाद फिर try करो, या Setting में दूसरा AI चुनो (उसकी key डली हो तो tool खुद भी बदल जाता है)।\n('+name+' error: '+errorDetail(e)+')';
   if(e&&(e.status===400||e.status===401||e.status===403)||m.includes('api key')||m.includes('invalid')||m.includes('authentication'))
