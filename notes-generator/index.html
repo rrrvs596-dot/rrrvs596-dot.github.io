@@ -3,7 +3,7 @@
 <title>Notes Generator — S.Raj Solutions</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#f7f8fa;color:#123}
-header{background:#0b1f3a;color:#fff;padding:28px 20px 22px}
+header{position:relative;background:#0b1f3a;color:#fff;padding:28px 20px 22px}
 header h1{margin:0;font-size:28px;letter-spacing:-.5px}header p{margin:4px 0 0;opacity:.88;font-size:14px}
 .ver{font-size:12px;opacity:.75;margin-top:6px}
 main{max-width:760px;margin:auto;padding:14px}
@@ -40,7 +40,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 </style></head><body>
 <header>
 <h1>Notes Generator</h1>
-<div class="ver">S.Raj Solutions · v23 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions</div><button onclick="toggleSettings()" style="position:absolute;top:18px;right:18px;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:50%;width:42px;height:42px;font-size:20px">⚙</button>
 </header>
 <main>
 
@@ -99,7 +99,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <div id="history"><p class="hint">अभी कोई chapter save नहीं है। Notes बनते ही अपने आप save हो जाएगा।</p></div>
 </div>
 
-<div class="card">
+<div class="card" id="settingsCard" style="display:none">
 <h3>Settings</h3>
 <label>AI</label>
 <div class="radio">
@@ -881,7 +881,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v23: server key sync (PIN) ----------
+/* ---------- v24: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -934,7 +934,7 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v23: if this browser is missing keys, pull them from the server.
+/* v24: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
   const missing=!keyOf('deepseek')||!keyOf('gemini');
@@ -943,4 +943,5 @@ renderHistory();
   const pin=cleanKey(prompt('Keys lane ke liye PIN dalo (cancel = baad me Setting se)')||'');
   if(pin){ $('syncPin').value=pin; await syncKeysFromServer(false); }
 })();
+function toggleSettings(){const c=document.getElementById("settingsCard");c.style.display=c.style.display==="none"?"block":"none";if(c.style.display==="block")c.scrollIntoView({behavior:"smooth"});}
 </script></body></html>
