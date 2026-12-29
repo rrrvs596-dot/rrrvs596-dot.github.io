@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v19 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v20 · 2026-12-29</div>
 </header>
 <main>
 
@@ -100,7 +100,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <label><input type="radio" name="provider" value="glm" checked onchange="saveSettings()"> GLM / Z.AI (मुफ़्त)</label>
 <label><input type="radio" name="provider" value="openrouter" onchange="saveSettings()"> OpenRouter (GLM 5.3 free)</label>
 <label><input type="radio" name="provider" value="gemini" onchange="saveSettings()"> Gemini (मुफ़्त)</label>
-<label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (paid, बाद में)</label>
+<label><input type="radio" name="provider" value="deepseek" onchange="saveSettings()"> DeepSeek (SrotGateway)</label>
 </div>
 <p class="hint">एक AI की limit खत्म हो जाए तो tool खुद दूसरे AI पर चला जाएगा — बस उसकी key नीचे डली होनी चाहिए।</p>
 <label>Z.AI (GLM) की मुफ़्त key</label>
@@ -112,12 +112,12 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <label>Gemini की मुफ़्त key</label>
 <input id="geminiKey" type="password" placeholder="AIza…" onchange="saveSettings()">
 <p class="hint">मुफ़्त key: aistudio.google.com/apikey — Diagnosis tool वाली key यहाँ अपने आप आ जाएगी, दोबारा डालने की ज़रूरत नहीं।</p>
-<label>DeepSeek की key (बाद में, जब balance डालो)</label>
+<label>DeepSeek (SrotGateway) key</label>
 <input id="deepseekKey" type="password" placeholder="sk-…" onchange="saveSettings()">
 <label>DeepSeek model</label>
 <select id="deepseekModel" onchange="saveSettings()">
-<option value="deepseek-flash" selected>deepseek-flash (सस्ता, तेज़)</option>
-<option value="deepseek-v4-pro">deepseek-v4-pro (reasoning मज़बूत)</option>
+<option value="deepseek-v4.1-flash-1214" selected>DeepSeek V4.1 Flash 1214</option>
+<option value="deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017</option>
 </select>
 <p class="hint">Key सिर्फ़ तुम्हारे phone में save रहती है और सिर्फ़ उसी AI की website को जाती है, कहीं और नहीं।</p>
 <label>PIN (keys server sync)</label>
@@ -203,7 +203,7 @@ const PROVIDERS={
        extraHeaders:{'HTTP-Referer':'https://rrrvs596-dot.github.io/notes-generator/','X-Title':'S.Raj Solutions Notes Generator'}},
   gemini:{name:'Gemini', keyId:'geminiKey', storage:'aiKey'},
   deepseek:{name:'DeepSeek', keyId:'deepseekKey', storage:'deepseekKey',
-       url:'https://api.deepseek.com/chat/completions', model:()=>$('deepseekModel').value}
+       url:'https://api.srotgateway.com/v1/chat/completions', model:()=>$('deepseekModel').value}
 };
 /* fallback chain per selected provider (only providers with keys are used) */
 const FALLBACKS={
@@ -228,9 +228,9 @@ function loadSettings(){
   /* v18: default provider is GLM (Z.AI). OpenRouter free was busy (429)
      repeatedly, so reset any earlier saved choice to GLM once; the user
      can still select another provider afterwards and it will be saved. */
-  if(!localStorage.getItem('notesProviderV18')){
-    localStorage.setItem('notesProvider','glm');
-    localStorage.setItem('notesProviderV18','1');
+  if(!localStorage.getItem('notesProviderV20')){
+    localStorage.setItem('notesProvider','deepseek');
+    localStorage.setItem('notesProviderV20','1');
   }
   const p=localStorage.getItem('notesProvider')||'glm';
   document.querySelectorAll('input[name=provider]').forEach(r=>r.checked=(r.value===p));
@@ -842,7 +842,7 @@ function renderHistory(){
   });
 }
 
-/* ---------- v19: server key sync (PIN) ----------
+/* ---------- v20: server key sync (PIN) ----------
    Keys saved once on the server can be pulled into any browser with the
    PIN, so Safari / Muse browser / home-screen icon all work the same. */
 const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
@@ -897,7 +897,7 @@ async function syncKeysFromServer(auto){
 loadSettings();
 restoreSelection();
 renderHistory();
-/* v19: if this browser is missing keys, pull them from the server.
+/* v20: if this browser is missing keys, pull them from the server.
    Saved PIN = silent; no saved PIN = ask once. */
 (async()=>{
   const missing=!keyOf('glm')||!keyOf('openrouter')||!keyOf('gemini');
