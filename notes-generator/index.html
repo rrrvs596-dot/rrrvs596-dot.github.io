@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v18 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v19 · 2026-12-29</div>
 </header>
 <main>
 
@@ -120,6 +120,13 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <option value="deepseek-v4-pro">deepseek-v4-pro (reasoning मज़बूत)</option>
 </select>
 <p class="hint">Key सिर्फ़ तुम्हारे phone में save रहती है और सिर्फ़ उसी AI की website को जाती है, कहीं और नहीं।</p>
+<label>PIN (keys server sync)</label>
+<input id="syncPin" type="password" inputmode="numeric" placeholder="PIN">
+<div class="btnrow" style="margin-top:10px">
+<button class="sub" onclick="syncKeysToServer()">Keys server par save karo</button>
+<button class="sub" onclick="syncKeysFromServer()">PIN se keys lao</button>
+</div>
+<p class="hint" id="syncStatus"></p>
 </div>
 
 <p class="hint">Notes English में बनेंगे (English में गलती कम होती है)। Check करके Hindi PDF Muse बनाएगा। Mindmap Kimi में अलग से बनेगा।</p>
@@ -835,7 +842,68 @@ function renderHistory(){
   });
 }
 
+/* ---------- v19: server key sync (PIN) ----------
+   Keys saved once on the server can be pulled into any browser with the
+   PIN, so Safari / Muse browser / home-screen icon all work the same. */
+const NOTES_KEYS_URL='https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/notes-keys';
+function syncMsg(t){ const el=$('syncStatus'); if(el) el.textContent=t; }
+async function notesKeysCall(payload){
+  const res=await fetch(NOTES_KEYS_URL,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  let data=null; try{ data=await res.json(); }catch(_){}
+  if(!res.ok) throw new Error((data&&data.error)||('HTTP '+res.status));
+  return data;
+}
+function syncPinValue(){
+  let pin=cleanKey($('syncPin').value);
+  if(!pin){ pin=cleanKey(prompt('PIN dalo')||''); if(pin) $('syncPin').value=pin; }
+  return pin;
+}
+async function syncKeysToServer(){
+  saveSettings();
+  const pin=syncPinValue(); if(!pin) return;
+  const keys={zaiKey:keyOf('glm'),openrouterKey:keyOf('openrouter'),
+              geminiKey:keyOf('gemini'),deepseekKey:keyOf('deepseek')};
+  Object.keys(keys).forEach(k=>{ if(!keys[k]) delete keys[k]; });
+  if(!Object.keys(keys).length){ syncMsg('Pehle keys dalo, phir save karo.'); return; }
+  syncMsg('Save ho raha hai…');
+  try{
+    await notesKeysCall({action:'set',pin,keys});
+    localStorage.setItem('notesSyncPin',pin);
+    syncMsg('Keys server par save ho gayi ✓ Ab kisi bhi browser me PIN se aa jayengi.');
+  }catch(e){ syncMsg('Save nahi hua: '+e.message); }
+}
+async function syncKeysFromServer(auto){
+  const pin=auto?(localStorage.getItem('notesSyncPin')||''):syncPinValue();
+  if(!pin) return false;
+  if(!auto) syncMsg('Keys la raha hai…');
+  try{
+    const data=await notesKeysCall({action:'get',pin});
+    const k=data.keys||{};
+    if(k.zaiKey) $('zaiKey').value=k.zaiKey;
+    if(k.openrouterKey) $('openrouterKey').value=k.openrouterKey;
+    if(k.geminiKey) $('geminiKey').value=k.geminiKey;
+    if(k.deepseekKey) $('deepseekKey').value=k.deepseekKey;
+    saveSettings();
+    localStorage.setItem('notesSyncPin',pin);
+    syncMsg('Keys aa gayi ✓');
+    return true;
+  }catch(e){
+    if(!auto) syncMsg('Keys nahi aayi: '+e.message);
+    return false;
+  }
+}
+
 loadSettings();
 restoreSelection();
 renderHistory();
+/* v19: if this browser is missing keys, pull them from the server.
+   Saved PIN = silent; no saved PIN = ask once. */
+(async()=>{
+  const missing=!keyOf('glm')||!keyOf('openrouter')||!keyOf('gemini');
+  if(!missing) return;
+  if(localStorage.getItem('notesSyncPin')){ await syncKeysFromServer(true); return; }
+  const pin=cleanKey(prompt('Keys lane ke liye PIN dalo (cancel = baad me Setting se)')||'');
+  if(pin){ $('syncPin').value=pin; await syncKeysFromServer(false); }
+})();
 </script></body></html>
