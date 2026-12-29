@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v6 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v7 · 2026-12-29</div>
 </header>
 <main>
 
@@ -235,7 +235,7 @@ S3 COMPLETE NOTES: every syllabus topic. Per concept: A textbook definition (fai
 S4 FORMULAS/FACTS: formulas with symbol meanings, SI units, where/when used, example; laws, reactions, equations, constants, dates, definitions, scientists, geo facts, constitutional provisions as applicable, with source tags.
 S5 TABLES/DIAGRAMS: detailed placeholders [TABLE: rows/columns], [DIAGRAM: name, labels, what it shows], [FLOWCHART: sequence]. Full table in ONE place only; refer elsewhere, never repeat.
 S6 EXAM TRAPS: confused concepts, similar formulas, wrong definitions, calculation/unit errors, terminology, diagram labels, incomplete answers, key distinctions + how to avoid. Never call a correct method wrong.
-S7 QUESTIONS: made in PASS 2 only (see WORKFLOW). Exactly 21, all fully solved, answer length matched to marks: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning.
+S7 QUESTIONS: made in PASS 2 only (see WORKFLOW). Exactly 21, all fully solved, answer length matched to question type (never state marks): 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning.
 S8 QUICK REVISION: definitions, formulas, key facts, reactions, differences, tested concepts, dates/figures.
 End: truthful QUALITY CHECK (will be verified) + metadata (class, subject, chapter, level, estimated pages, sample pages).
 
@@ -255,7 +255,15 @@ SUBJECT FOCUS: Physics/Science principles, laws, derivations, units, numericals.
 
 WORKFLOW (TWO PASSES, compulsory): Confirm session/syllabus/edition/chapter boundary first. PASS 1: write S1-S6 and S8 only (notes + worked examples), then STOP and wait. PASS 2: only when user says "now questions", write S7. Before writing S7, list every worked example used in Pass 1; no practice question may repeat any of them (same numbers or same question). If user gives PDF/paper, examine it first. If too long, split into numbered Parts without compressing; never skip sections silently.
 
-PRINCIPLE: Accuracy over quantity. Syllabus over extra information. Understanding over rote. Authentic trend over speculation. Detailed enough to understand, accurate enough to trust.`;
+PRINCIPLE: Accuracy over quantity. Syllabus over extra information. Understanding over rote. Authentic trend over speculation. Detailed enough to understand, accurate enough to trust.
+
+HARD RULES (non-negotiable, checked before approval):
+1. DEPTH: Pass 1 must be detailed, never thin or summary-like. At least 6 worked examples covering every question type of the chapter; at least 10 exam traps in S6; S3 detailed understanding full for every concept. Target 3,500+ words in Pass 1. If output is shorter, expand examples, traps and explanations before stopping.
+2. NO REPEAT ANYWHERE: Practice questions must differ from worked examples AND from each other. The same equation, numbers or question twice in S7 is forbidden even if the method differs. Before finishing S7, scan all 21 questions for duplicates.
+3. NO MARKS CLAIMS: Never state marks per question type (no "1 mark/2 marks/4 marks/6 marks" labels or marks weight) unless the user supplied the marking scheme. Label question sections only by type and count.
+4. CHAPTER BOUNDARY STRICT: Only topics of this chapter. Do not import other chapters' formulas or methods (e.g. sum/product of roots belongs to Polynomials, not Quadratic Equations). Deleted topics: state them as deleted in S1 and do not teach them in S3; no "excluded but we cover it" confusion.
+5. TABLES FILLED: S5 tables must contain actual filled values in markdown table form, not only placeholders. Diagram/flowchart placeholders may remain as placeholders.
+6. WORD PROBLEMS: Answers must be integer/realistic; reject negative or impossible physical roots (speed, age, length, time) explicitly with the reason.`;
 
 function chapterLine(){
   const c=chapterInfo();
@@ -268,7 +276,7 @@ function pass1Prompt(){
   return p;
 }
 function pass2Prompt(){
-  return `now questions\n\nPASS 2: Write S7 QUESTIONS for this chapter. FIRST list every worked example used in Pass 1 above. Then write exactly 21 questions, all fully solved, answer length matched to marks: 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Every question labelled [EXPECTED QUESTION]. NO practice question may repeat any worked example from Pass 1 (same numbers or same question). Follow all QUESTION QUALITY rules. End with a truthful QUALITY CHECK for S7.`;
+  return `now questions\n\nPASS 2: Write S7 QUESTIONS for this chapter. FIRST list every worked example used in Pass 1 above. Then write exactly 21 questions, all fully solved, answer length matched to question type (never state marks): 8 MCQ, 4 very short, 5 short, 3 long, 1 reasoning. Every question labelled [EXPECTED QUESTION]. NO practice question may repeat any worked example from Pass 1, and no two practice questions may repeat each other (same equation/numbers forbidden even if method differs). Follow all QUESTION QUALITY rules. End with a truthful QUALITY CHECK for S7.`;
 }
 function continuePrompt(){
   if(lastMode==='pass2')
