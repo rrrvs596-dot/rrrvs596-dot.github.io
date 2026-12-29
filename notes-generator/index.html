@@ -41,7 +41,7 @@ h3{margin:0 0 10px;color:#0b2a4a;font-size:17px}
 <header>
 <h1>Notes Generator</h1>
 <p>Chapter चुनो — पहले Pass 1 में notes, फिर Pass 2 में 21 प्रश्न</p>
-<div class="ver">S.Raj Solutions · v5 · 2026-12-29</div>
+<div class="ver">S.Raj Solutions · v6 · 2026-12-29</div>
 </header>
 <main>
 
@@ -186,7 +186,7 @@ function chapterInfo(){
 /* ---------- providers ---------- */
 const PROVIDERS={
   glm:{name:'GLM (Z.AI)', keyId:'zaiKey', storage:'zaiKey',
-       url:'https://api.z.ai/api/paas/v4/chat/completions', model:()=>'glm-4.7-flash'},
+       url:'https://ujttduyezxjdvzjdnpgs.supabase.co/functions/v1/glm-proxy', model:()=>'glm-4.7-flash'},
   gemini:{name:'Gemini', keyId:'geminiKey', storage:'aiKey'},
   deepseek:{name:'DeepSeek', keyId:'deepseekKey', storage:'deepseekKey',
        url:'https://api.deepseek.com/chat/completions', model:()=>$('deepseekModel').value}
