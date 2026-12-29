@@ -1955,9 +1955,9 @@ function directFieldsHTML(){
     ${billingToggleHTML("d_billmode")}
     <div id="d_total_box" class="histline" style="margin-top:8px"></div>
     <div class="grid2" id="d_amt_wrap">
-    <div id="d_total_wrap"><label>Total amount (₹)</label><input id="d_total" type="number" step="any" min="0" placeholder="Full amount"></div>
+    <div id="d_total_wrap"><label>Billing amount — amount to be paid (₹)</label><input id="d_total" type="number" step="any" min="0" placeholder="Full amount"></div>
     ${isOwner()?`<div><label>Final amount employee will collect (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="Manual only"></div>`
-    :`<div><label>Paid amount (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="Received now"></div>
+    :`<div><label>Received amount (₹)</label><input id="d_amt" type="number" step="any" min="0" placeholder="Received now"></div>
     <div><label>Payment mode</label><select id="d_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div>`}</div>
     <div id="d_bakaya_box" class="histline"></div>
     <label>Follow-up date (when to call the patient back)</label><input id="d_fu" type="date">
@@ -2099,7 +2099,7 @@ function bindDirectEntry(){
     $("#d_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
   }
   bindBillingToggle("d_billmode");
-  let dPreviewTotal=null,dPreviewTimer=null;
+  let dPreviewTotal=null,dPreviewTimer=null,dPreviewError="",dPriceMissing=0,dPreviewSeq=0;
   const dPaid=()=>isOwner()?0:num($("#d_amt")?.value);
   const paintDBakaya=()=>{
     const manual=billingMode()==="manual";
@@ -2107,30 +2107,40 @@ function bindDirectEntry(){
     $("#d_total_wrap").style.display=manual&&!isOwner()?"":"none";
     $("#d_amt_wrap").style.display="";
     $("#d_total_box").innerHTML=manual?""
-      :(total===null?`<span class="k">Total:</span> medicines choose karo, total apne aap aayega`
-        :`<span class="k">Total (fee + medicines):</span> <b>₹${total}</b>`);
+      :(dPreviewError?`<b style="color:var(--red)">Billing amount nahi ban paya: ${esc(dPreviewError)}</b>`
+        :total===null?`<span class="k">Billing amount:</span> medicine select karke quantity dalo, amount apne aap aayega`
+        :`<span class="k">Billing amount (amount to be paid, fee + medicines):</span> <b>₹${total}</b>${dPriceMissing?` <b style="color:var(--red)">(${dPriceMissing} batch price set nahi hai, ₹0 gina gaya)</b>`:""}`);
     const paid=dPaid();
     $("#d_bakaya_box").innerHTML=(total!==null&&total!==undefined&&!isOwner())
-      ?`<span class="k">Paid:</span> ₹${paid} · <span class="k">Bakaya:</span> <b style="color:${total-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((total-paid)*100)/100)}</b>${paid>total?` <b style="color:var(--red)">Paid total se zyada hai</b>`:""}`:"";
+      ?`<span class="k">Billing amount:</span> ₹${total} · <span class="k">Received amount:</span> ₹${paid} · <span class="k">Bakaya:</span> <b style="color:${total-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((total-paid)*100)/100)}</b>${paid>total?` <b style="color:var(--red)">Received amount billing amount se zyada hai</b>`:""}`:"";
   };
   const refreshDPreview=()=>{
     if(billingMode()!=="app"){paintDBakaya();return}
     clearTimeout(dPreviewTimer);
+    const seq=++dPreviewSeq;
     dPreviewTimer=setTimeout(async()=>{
-      const {picked}=readOpdMedRows(rowsEl);
+      const {picked,error}=readOpdMedRows(rowsEl);
+      if(error||!picked||!picked.length){dPreviewTotal=null;dPriceMissing=0;
+        dPreviewError=error&&!/quantity/i.test(error)?error:"";paintDBakaya();return}
       try{
-        if(DEMO){let mt=0;for(const pk of picked){const bs=batchesOf(pk.mid).filter(b=>num(b.qty_remaining)>0&&b.expiry_date>=today())
+        if(DEMO){let mt=0,pm=0;for(const pk of picked){const bs=batchesOf(pk.mid).filter(b=>num(b.qty_remaining)>0&&b.expiry_date>=today())
           .sort((a,b)=>String(a.expiry_date).localeCompare(String(b.expiry_date)));let left=pk.qty;
-          for(const b of bs){const take=Math.min(left,num(b.qty_remaining));mt+=take*num(b.selling_price);left-=take;if(left<=0)break}}
-          dPreviewTotal=Math.round((opdFee()+mt)*100)/100}
+          for(const b of bs){const take=Math.min(left,num(b.qty_remaining));
+            if(b.selling_price===null||b.selling_price===undefined)pm++;
+            mt+=take*num(b.selling_price);left-=take;if(left<=0)break}}
+          if(seq!==dPreviewSeq)return;
+          dPreviewTotal=Math.round((opdFee()+mt)*100)/100;dPriceMissing=pm;dPreviewError=""}
         else{const r=await api("direct_total",{items:picked.map(x=>({medicine_id:x.mid,qty:x.qty}))});
-          dPreviewTotal=num(r.total)}
-      }catch(e){dPreviewTotal=null}
+          if(seq!==dPreviewSeq)return;
+          dPreviewTotal=num(r.total);dPriceMissing=num(r.price_missing);dPreviewError=""}
+      }catch(e){if(seq!==dPreviewSeq)return;dPreviewTotal=null;dPriceMissing=0;
+        dPreviewError=e.message||"server se total nahi aaya"}
       paintDBakaya();
-    },350);
+    },250);
   };
   $$("#d_billmode [data-billmode]").forEach(c=>c.addEventListener("click",refreshDPreview));
   rowsEl.addEventListener("input",refreshDPreview);
+  rowsEl.addEventListener("change",refreshDPreview);
   rowsEl.addEventListener("click",()=>setTimeout(refreshDPreview,50));
   $("#d_amt")?.addEventListener("input",paintDBakaya);
   $("#d_total")?.addEventListener("input",paintDBakaya);
@@ -2224,18 +2234,12 @@ function vOPD(){
       <div>${paidTick(o)}</div></div>
       ${paymentConfirmationHTML(o)}</div>`).join("")
       :'<p class="note">No bill today and no bakaya pending.</p>'}</div>`:""}
-  <div class="card"><h2>${ic("bill")} Bakaya list (${bakaya.length})</h2>
-    <p class="note">Jin patients ka paisa baki hai. ${isOwner()?"Employee collect karega, Paid confirmation upar dikhega.":"Patient aaye to yahi se collect karo — pura ya thoda, baki bakaya rahega."}</p>
-    ${bakaya.length?bakaya.map(o=>{const due=billDue(o);const fu=o.follow_up_date;
-      const overdue=fu&&fu<today();
-      return`<div class="histcard" ${overdue?'style="border-color:var(--red)"':""}><div class="top">
-      <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span>
-      <span class="note">· Bill ${fmtD(o.date)}${o.mobile?" · "+esc(o.mobile):""}</span></div>
-      <div><span class="duepill">Bakaya ₹${due}</span></div></div>
-      <div class="histline"><span class="k">Total:</span> ₹${esc(finalAmount(o))} · <span class="k">Paid:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
-      ${fu?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(fu)} ${fuPill(o)}${overdue?' <b style="color:var(--red)">Overdue</b>':""}</div>`:""}
-      ${!isOwner()?`<div class="rowbtns"><button class="btn small" data-collect="${esc(o.id)}">${ic("check")} Collect ₹${due}</button></div>`:""}
-      </div>`}).join(""):'<p class="note">Koi bakaya nahi hai.</p>'}</div>
+  <div class="card"><h2>${ic("bill")} Bakaya</h2>
+    ${bakaya.length?bakaya.map(o=>{const due=billDue(o);
+      return`<div class="histcard"><div class="top">
+      <div><span class="pname">${esc(o.patient_name)}</span></div>
+      <div><span class="duepill">₹${due}</span>${!isOwner()?` <button class="btn small" data-collect="${esc(o.id)}">Collect</button>`:""}</div></div>
+      </div>`}).join(""):'<p class="note">₹0</p>'}</div>
   <div class="card"><h2>${ic("opd")} Patient entry</h2>
     ${modeToggleHTML()}
     <div id="o_parcha_section" style="display:${opdMode()==="parcha"?"":"none"}">
