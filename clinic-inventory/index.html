@@ -410,6 +410,7 @@ function collectDraft(){
   const prev=readDraft()||{},fields={};
   $$("#view input,#view select,#view textarea").forEach(el=>{
     if(!el.id||el.type==="file"||el.type==="password")return;
+    if(["o_day","o_range_start","o_range_end"].includes(el.id))return;
     fields[el.id]=el.type==="checkbox"||el.type==="radio"?el.checked:el.value;
   });
   const data={fields};
@@ -435,6 +436,7 @@ function restoreDraftFields(){
   const d=readDraft();
   if(!d||!d.fields)return;
   for(const[id,v]of Object.entries(d.fields)){
+    if(["o_day","o_range_start","o_range_end"].includes(id))continue;
     const el=document.getElementById(id);
     if(!el||el.type==="file"||el.type==="password")continue;
     if(el.type==="checkbox"||el.type==="radio")el.checked=!!v;else el.value=v;
@@ -483,7 +485,7 @@ function modal(html,skipCapture=false){const m=document.createElement("div");m.c
 /* ===== In-app back: header button + phone back/swipe ===== */
 function formSnapshot(){
   return [...document.querySelectorAll("#view input,#view select,#view textarea,.modal:not(.confirmleave) input,.modal:not(.confirmleave) select,.modal:not(.confirmleave) textarea")]
-    .filter(el=>!["q","sort","pin"].includes(el.id))
+    .filter(el=>!["q","sort","pin","o_day","o_range_start","o_range_end"].includes(el.id))
     .map(el=>el.id+"="+(el.type==="file"?(el.files?.length||0):el.type==="checkbox"||el.type==="radio"?el.checked:el.value)).join("|");
 }
 function captureBaseline(){FORM_BASELINE=formSnapshot()}
@@ -2340,8 +2342,8 @@ function vOPD(){
   /* v25: alag OPD list section me sirf patient headers. Neeche
      Patient history band; tap karne par hi detailed full cards.
      Bakaya header me. Bills hidden
-     (owner only, totals employee ko nahi), open karne par date-wise
-     sirf total bill / received / bakaya. */
+     (owner only, totals employee ko nahi), open karke date/range
+     select + Show dabane par sirf total bill / received / bakaya. */
   const coll=isOwner()?collectionFor(t):null;
   const todayVisits=DB.opd.filter(o=>String(o.date)===t).length;
   const monthVisits=DB.opd.filter(o=>String(o.date).startsWith(month)).length;
@@ -2397,9 +2399,10 @@ function vOPD(){
     <button class="btn sec small" id="bills_open" type="button">Open bills</button>
     <div id="bills_body" style="display:none">
     <label>Date</label><input id="o_day" type="date" max="${t}">
-    <div id="o_day_totals" class="histline"></div>
     <label>Start date</label><input id="o_range_start" type="date" max="${t}">
     <label>End date</label><input id="o_range_end" type="date" max="${t}">
+    <button class="btn" id="bills_show" type="button">Show</button>
+    <div id="o_day_totals" class="histline"></div>
     <div id="o_range_totals" class="histline"></div></div></div>`:""}`;
   /* returning patient / old bakaya on mobile */
   let oVisitTimer=null;
@@ -2604,9 +2607,19 @@ function vOPD(){
     if(open)showList($("#o_q").value);else $("#o_list").innerHTML="";
   };
   $("#o_q").oninput=e=>showList(e.target.value);
-  if($("#o_day"))$("#o_day").onchange=showDay;
-  if($("#o_range_start"))$("#o_range_start").onchange=showRange;
-  if($("#o_range_end"))$("#o_range_end").onchange=showRange;
+  /* Bills summary sirf Show (OK) dabane par; date badalte hi purana
+     summary hat jata hai taaki galat date ke totals na dikhen. */
+  if($("#o_day"))$("#o_day").onchange=()=>{$("#o_day_totals").innerHTML=""};
+  if($("#o_range_start"))$("#o_range_start").onchange=()=>{$("#o_range_totals").innerHTML=""};
+  if($("#o_range_end"))$("#o_range_end").onchange=()=>{$("#o_range_totals").innerHTML=""};
+  if($("#bills_show"))$("#bills_show").onclick=()=>{
+    const day=$("#o_day").value,start=$("#o_range_start").value,end=$("#o_range_end").value;
+    if(!day&&!start&&!end){$("#o_day_totals").innerHTML="";$("#o_range_totals").innerHTML="";
+      return toast("Select date")}
+    if(day)showDay();else $("#o_day_totals").innerHTML="";
+    if(start&&end)showRange();
+    else{$("#o_range_totals").innerHTML="";
+      if(start||end)toast("Select start and end date")}};
   const saveParcha=async(withBill,btn)=>{
     const row=readIntake();
     if(!row.patient_name)return toast("Name required");
