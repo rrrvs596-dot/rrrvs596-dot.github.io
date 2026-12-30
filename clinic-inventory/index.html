@@ -1548,6 +1548,8 @@ function editOPDEntry(id){
     <div id="e_rows"></div>
     <button class="btn sec" id="e_add" type="button">+ Add medicine</button>
     <div class="grid2"><div>${o.status==="manual"?`<label>Final amount (₹)</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}">`:`<label>Payment</label><div class="note">${paidTick(o)}</div><input id="e_amt" type="hidden" value="${esc(o.amount_paid||0)}">`}</div>
+    <div><label>Received amount (₹)</label><input id="e_received" type="number" step="any" min="0" value="${esc(o.amount_paid||0)}"></div></div>
+    <div class="grid2"><div></div>
     <div><label>Date</label><input id="e_date" type="date" value="${esc(o.date||today())}" max="${today()}"></div></div>
     <label>Follow-up date</label><input id="e_fu" type="date" value="${esc(o.follow_up_date||"")}">
     <button class="btn" id="e_save">Save changes</button>
@@ -1592,6 +1594,19 @@ function editOPDEntry(id){
         complaint:el.querySelector("#e_complaint").value.trim(),
         diagnosis:el.querySelector("#e_diagnosis").value.trim(),
         follow_up_date:el.querySelector("#e_fu").value||null});
+      const newReceived=num(el.querySelector("#e_received").value);
+      if(newReceived!==num(o.amount_paid)){
+        if(DEMO){const diff=Math.round((newReceived-num(o.amount_paid))*100)/100;
+          if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",received_by:"owner",
+            payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()});
+          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id).reverse();
+            for(const x of rows){if(left<=0)break;const cut=Math.min(left,num(x.amount));
+              x.amount=Math.round((num(x.amount)-cut)*100)/100;left=Math.round((left-cut)*100)/100}
+            DB.payments=DB.payments.filter(x=>num(x.amount)>0)}
+          o.amount_paid=newReceived;if(o.status!=="manual")o.amount=newReceived;
+          o.fee_paid=newReceived>=num(o.fee);saveDemo()}
+        else await api("correct_received",{opd_id:o.id,amount_paid:newReceived});
+      }
       await audit("opd-edit",`${name} ₹${amt}`+(newItems.length?" · "+newItems.map(opdItemText).join("; "):""));
       el.remove();
       toast(short.length?`Saved · Short: ${short.join(", ")}`:"Saved");
@@ -2007,8 +2022,8 @@ function paymentModal(o){
   const el=modal(`<h2>${esc(o.patient_name)}</h2>
     <p class="note"><b>${esc(o.patient_name)}</b>${o.serial_no?` · Serial ${esc(o.serial_no)}`:""} · Bill of ${fmtD(o.date)}${o.date<today()?" (bakaya)":""}</p>
     ${visitLineHTML(o)}
-    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Billing amount:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final amount:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
-    <label>Received amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
+    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Billing amount:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final amount:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Saved received:</span> <b>₹${esc(o.amount_paid||0)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
+    <label>${num(o.amount_paid)>0?"Bakaya received amount (₹)":"Received amount (₹)"}</label><div style="display:flex;gap:6px;align-items:center">
     <input id="pay_amt" type="number" step="any" min="0" value="${due}" style="flex:1">
     <button type="button" class="btn sec small" id="pay_same">Same</button></div>
     <div id="pay_bakaya" class="histline"></div>
@@ -2082,9 +2097,10 @@ function directFieldsHTML(){
     <div id="d_photo_prev"></div>
     <button class="btn" id="d_save">Save direct entry</button>`;
 }
-/* Save final lock: once employee has saved received amount, patient
-   data / amount cannot be changed from employee end. Change ke liye
-   owner approval request jati hai (audit-backed, server enforced). */
+/* Save final lock: employee ka saved received amount unchangeable
+   hai, edit option nahi. Request change sirf owner ko notify karta
+   hai (koi description/amount UI nahi); change owner hi karega.
+   Bacha bakaya naya payment hai, saved amount edit nahi hota. */
 function changeReqs(){
   const out=[];
   for(const a of DB.audit||[]){
@@ -2100,30 +2116,22 @@ function changeStatus(opdId){
   const last=reqs[reqs.length-1];
   const dec=changeReqs().find(r=>String(r.req_id)===String(last.id)&&
     (r.action==="change-approved"||r.action==="change-rejected"));
-  return dec?(dec.action==="change-approved"?"Approved":"Rejected"):"Requested";
+  return dec?"":"Notified";
 }
 function pendingChangeReqs(){
   const decided=new Set(changeReqs().filter(r=>r.action==="change-approved"||r.action==="change-rejected").map(r=>String(r.req_id)));
   return changeReqs().filter(r=>r.action==="change-request"&&!decided.has(String(r.id)));
 }
-function changeRequestModal(o){
-  const el=modal(`<h2>Request change</h2>
-    <p class="note"><b>${esc(o.patient_name)}</b> · ${fmtD(o.date)} · Received ₹${esc(o.amount_paid||0)}</p>
-    <label>Change</label><textarea id="cr_note" class="bigtext" rows="4" placeholder="Change"></textarea>
-    <button class="btn" id="cr_send">Send request</button>
-    <button class="btn sec" id="cr_cancel">Cancel</button>`);
-  el.querySelector("#cr_cancel").onclick=()=>el.remove();
-  el.querySelector("#cr_send").onclick=async()=>{
-    const note=el.querySelector("#cr_note").value.trim();
-    if(!note)return toast("Change required");
-    const btn=el.querySelector("#cr_send");btn.disabled=true;btn.textContent="Sending…";
-    try{
-      if(DEMO){DB.audit.push({id:uid(),action:"change-request",by:ROLE,at:new Date().toISOString(),
-        detail:JSON.stringify({opd_id:o.id,patient_name:o.patient_name,note})});saveDemo()}
-      else await api("change_request",{opd_id:o.id,note});
-      await refreshData();el.remove();toast("Request sent");render();
-    }catch(e){btn.disabled=false;btn.textContent="Send request";toast("Could not send: "+e.message)}
-  };
+async function notifyChangeRequest(o,btn){
+  /* One tap only: no description box, no amount-change UI.
+     Employee sirf owner ko notify karta hai; change owner karega. */
+  if(btn){btn.disabled=true;btn.textContent="Sending…"}
+  try{
+    if(DEMO){DB.audit.push({id:uid(),action:"change-request",by:ROLE,at:new Date().toISOString(),
+      detail:JSON.stringify({opd_id:o.id,patient_name:o.patient_name})});saveDemo()}
+    else await api("change_request",{opd_id:o.id});
+    await refreshData();toast("Owner notified");render();
+  }catch(e){if(btn){btn.disabled=false;btn.textContent="Request change"}toast("Could not send: "+e.message)}
 }
 function bindCollectButtons(){
   $$("[data-collect]").forEach(b=>b.onclick=()=>{
@@ -2336,9 +2344,8 @@ function vOPD(){
     <div id="o_direct_section" style="display:${opdMode()==="direct"?"":"none"}">
     ${directFieldsHTML()}</div></div>
   ${isOwner()&&pendingChangeReqs().length?`<div class="card"><h2>${ic("opd")} Change requests (${pendingChangeReqs().length})</h2>
-    ${pendingChangeReqs().map(r=>`<div class="histline"><b>${esc(r.patient_name||"Patient")}</b> · ${esc(r.note||"")}
-      <span class="rowbtns"><button class="btn small" data-change-approve="${esc(r.id)}">Approve</button>
-      <button class="btn danger small" data-change-reject="${esc(r.id)}">Reject</button></span></div>`).join("")}</div>`:""}
+    ${pendingChangeReqs().map(r=>`<div class="histline"><b>${esc(r.patient_name||"Patient")}</b>
+      <span class="rowbtns"><button class="btn small" data-change-done="${esc(r.id)}">Done</button></span></div>`).join("")}</div>`:""}
   <div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile / Patient ID"></div>
     <div id="o_list"></div></div>
@@ -2384,15 +2391,13 @@ function vOPD(){
   if($("#bills_open"))$("#bills_open").onclick=()=>{
     const b=$("#bills_body"),open=b.style.display==="none";
     b.style.display=open?"":"none";$("#bills_open").textContent=open?"Hide bills":"Open bills"};
-  $$("[data-change-approve],[data-change-reject]").forEach(b=>b.onclick=async()=>{
-    const approve=b.hasAttribute("data-change-approve");
-    const reqId=approve?b.dataset.changeApprove:b.dataset.changeReject;
-    b.disabled=true;
+  $$("[data-change-done]").forEach(b=>b.onclick=async()=>{
+    const reqId=b.dataset.changeDone;b.disabled=true;
     try{
-      if(DEMO){DB.audit.push({id:uid(),action:approve?"change-approved":"change-rejected",by:ROLE,
+      if(DEMO){DB.audit.push({id:uid(),action:"change-approved",by:ROLE,
         at:new Date().toISOString(),detail:JSON.stringify({req_id:reqId})});saveDemo()}
-      else await api("change_decision",{req_id:reqId,approve});
-      await refreshData();toast(approve?"Approved":"Rejected");render();
+      else await api("change_decision",{req_id:reqId,approve:true});
+      await refreshData();toast("Done");render();
     }catch(e){b.disabled=false;toast("Could not save: "+e.message)}});
   $$("[data-refresh]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
     try{await refreshData();render()}catch(e){toast("Could not refresh: "+e.message);render()}});
@@ -2481,13 +2486,13 @@ function vOPD(){
     ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">Open · ₹${billDue(o)}</button>`:""}
     ${isOwner()?`<button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
     <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button>`:""}
-    ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Requested"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
+    ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Notified"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
   </div>`};
   const bindVisitButtons=()=>{
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
     $$("[data-change-request]").forEach(b=>b.onclick=()=>{
-      const o=DB.opd.find(x=>x.id===b.dataset.changeRequest);if(o)changeRequestModal(o)});
+      const o=DB.opd.find(x=>x.id===b.dataset.changeRequest);if(o)notifyChangeRequest(o,b)});
     bindCollectButtons();setTimeout(hydratePrescriptionThumbs,0)};
   const showList=q=>{
     const groups=new Map();
