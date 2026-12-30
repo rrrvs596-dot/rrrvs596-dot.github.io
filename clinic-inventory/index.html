@@ -91,6 +91,7 @@ th{color:var(--mut);font-size:12px}
 .histcard{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:#fbfdfe}
 .histcard .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
 .histcard .pname{font-weight:800;font-size:15.5px}
+.visitsec{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .histcard .amt{font-weight:800;color:var(--teal2);font-size:15.5px}
 .histline{margin-top:5px;font-size:13.5px;overflow-wrap:anywhere}
 .histline .k{color:var(--mut);font-weight:700}
@@ -2081,6 +2082,49 @@ function directFieldsHTML(){
     <div id="d_photo_prev"></div>
     <button class="btn" id="d_save">Save direct entry</button>`;
 }
+/* Save final lock: once employee has saved received amount, patient
+   data / amount cannot be changed from employee end. Change ke liye
+   owner approval request jati hai (audit-backed, server enforced). */
+function changeReqs(){
+  const out=[];
+  for(const a of DB.audit||[]){
+    if(!String(a.action||"").startsWith("change-"))continue;
+    let d={};try{d=JSON.parse(a.detail||"{}")}catch(e){}
+    out.push({id:a.id,action:a.action,by:a.by,at:a.at||a.created_at,...d});
+  }
+  return out;
+}
+function changeStatus(opdId){
+  const reqs=changeReqs().filter(r=>r.action==="change-request"&&String(r.opd_id)===String(opdId));
+  if(!reqs.length)return"";
+  const last=reqs[reqs.length-1];
+  const dec=changeReqs().find(r=>String(r.req_id)===String(last.id)&&
+    (r.action==="change-approved"||r.action==="change-rejected"));
+  return dec?(dec.action==="change-approved"?"Approved":"Rejected"):"Requested";
+}
+function pendingChangeReqs(){
+  const decided=new Set(changeReqs().filter(r=>r.action==="change-approved"||r.action==="change-rejected").map(r=>String(r.req_id)));
+  return changeReqs().filter(r=>r.action==="change-request"&&!decided.has(String(r.id)));
+}
+function changeRequestModal(o){
+  const el=modal(`<h2>Request change</h2>
+    <p class="note"><b>${esc(o.patient_name)}</b> · ${fmtD(o.date)} · Received ₹${esc(o.amount_paid||0)}</p>
+    <label>Change</label><textarea id="cr_note" class="bigtext" rows="4" placeholder="Change"></textarea>
+    <button class="btn" id="cr_send">Send request</button>
+    <button class="btn sec" id="cr_cancel">Cancel</button>`);
+  el.querySelector("#cr_cancel").onclick=()=>el.remove();
+  el.querySelector("#cr_send").onclick=async()=>{
+    const note=el.querySelector("#cr_note").value.trim();
+    if(!note)return toast("Change required");
+    const btn=el.querySelector("#cr_send");btn.disabled=true;btn.textContent="Sending…";
+    try{
+      if(DEMO){DB.audit.push({id:uid(),action:"change-request",by:ROLE,at:new Date().toISOString(),
+        detail:JSON.stringify({opd_id:o.id,patient_name:o.patient_name,note})});saveDemo()}
+      else await api("change_request",{opd_id:o.id,note});
+      await refreshData();el.remove();toast("Request sent");render();
+    }catch(e){btn.disabled=false;btn.textContent="Send request";toast("Could not send: "+e.message)}
+  };
+}
 function bindCollectButtons(){
   $$("[data-collect]").forEach(b=>b.onclick=()=>{
     const o=DB.opd.find(x=>x.id===b.dataset.collect);if(o)paymentModal(o)});
@@ -2246,9 +2290,9 @@ function vOPD(){
   const t=today(),month=t.slice(0,7);
   const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)===t)
     .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
-  /* v21: no duplicate Payments / Bakaya / Bills cards. The same
-     patient card (paid/partial/due, bakaya, Open-collect) lives
-     once, in Patient history below. */
+  /* v22: one merged patient card in Patient history. Bills hidden
+     (owner only, totals employee ko nahi), open karne par date-wise
+     sirf total bill / received / bakaya. */
   const coll=isOwner()?collectionFor(t):null;
   const todayVisits=DB.opd.filter(o=>String(o.date)===t).length;
   const monthVisits=DB.opd.filter(o=>String(o.date).startsWith(month)).length;
@@ -2291,17 +2335,21 @@ function vOPD(){
     <button class="btn" id="o_save">Send</button></div>
     <div id="o_direct_section" style="display:${opdMode()==="direct"?"":"none"}">
     ${directFieldsHTML()}</div></div>
+  ${isOwner()&&pendingChangeReqs().length?`<div class="card"><h2>${ic("opd")} Change requests (${pendingChangeReqs().length})</h2>
+    ${pendingChangeReqs().map(r=>`<div class="histline"><b>${esc(r.patient_name||"Patient")}</b> · ${esc(r.note||"")}
+      <span class="rowbtns"><button class="btn small" data-change-approve="${esc(r.id)}">Approve</button>
+      <button class="btn danger small" data-change-reject="${esc(r.id)}">Reject</button></span></div>`).join("")}</div>`:""}
   <div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile / Patient ID"></div>
     <div id="o_list"></div></div>
-  <div class="card"><h2>${ic("opd")} Date entries</h2>
+  ${isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2>
+    <button class="btn sec small" id="bills_open" type="button">Open bills</button>
+    <div id="bills_body" style="display:none">
     <label>Date</label><input id="o_day" type="date" max="${t}">
     <div id="o_day_totals" class="histline"></div>
-    <div id="o_day_list"></div>
     <label>Start date</label><input id="o_range_start" type="date" max="${t}">
     <label>End date</label><input id="o_range_end" type="date" max="${t}">
-    <div id="o_range_totals" class="histline"></div>
-    <div id="o_range_list"></div></div>`;
+    <div id="o_range_totals" class="histline"></div></div></div>`:""}`;
   /* returning patient / old bakaya on mobile */
   let oVisitTimer=null;
   $("#o_mobile").oninput=e=>{
@@ -2333,6 +2381,19 @@ function vOPD(){
   $$("[data-queue-open]").forEach(b=>b.onclick=()=>{
     const o=DB.opd.find(x=>x.id===b.dataset.queueOpen);if(o)finalizeModal(o)});
   bindCollectButtons();
+  if($("#bills_open"))$("#bills_open").onclick=()=>{
+    const b=$("#bills_body"),open=b.style.display==="none";
+    b.style.display=open?"":"none";$("#bills_open").textContent=open?"Hide bills":"Open bills"};
+  $$("[data-change-approve],[data-change-reject]").forEach(b=>b.onclick=async()=>{
+    const approve=b.hasAttribute("data-change-approve");
+    const reqId=approve?b.dataset.changeApprove:b.dataset.changeReject;
+    b.disabled=true;
+    try{
+      if(DEMO){DB.audit.push({id:uid(),action:approve?"change-approved":"change-rejected",by:ROLE,
+        at:new Date().toISOString(),detail:JSON.stringify({req_id:reqId})});saveDemo()}
+      else await api("change_decision",{req_id:reqId,approve});
+      await refreshData();toast(approve?"Approved":"Rejected");render();
+    }catch(e){b.disabled=false;toast("Could not save: "+e.message)}});
   $$("[data-refresh]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
     try{await refreshData();render()}catch(e){toast("Could not refresh: "+e.message);render()}});
   $$("[data-opdmode]").forEach(c=>c.onclick=()=>{
@@ -2400,7 +2461,9 @@ function vOPD(){
   const visitCard=o=>{
     const pays=DB.payments.filter(x=>x.opd_id===o.id);
     const fin=finalAmount(o);
-    return`<div class="histcard">
+    const locked=!isOwner()&&(num(o.amount_paid)>0||pays.length>0);
+    const cst=locked?changeStatus(o.id):"";
+    return`<div class="visitsec">
     <div class="top"><div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${patientId(o)} · ${fmtD(o.date)}</span></div>
     <div>${paidTick(o)}</div></div>
     ${parchaLines(o)}
@@ -2417,11 +2480,14 @@ function vOPD(){
     <div class="rowbtns">
     ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">Open · ₹${billDue(o)}</button>`:""}
     ${isOwner()?`<button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
-    <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button>`:""}</div>
+    <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button>`:""}
+    ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Requested"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
   </div>`};
   const bindVisitButtons=()=>{
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
+    $$("[data-change-request]").forEach(b=>b.onclick=()=>{
+      const o=DB.opd.find(x=>x.id===b.dataset.changeRequest);if(o)changeRequestModal(o)});
     bindCollectButtons();setTimeout(hydratePrescriptionThumbs,0)};
   const showList=q=>{
     const groups=new Map();
@@ -2442,39 +2508,35 @@ function vOPD(){
         <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
         <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
         <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>
-        </div>${rows.slice().reverse().map(visitCard).join("")}`}).join("")
+        ${rows.slice().reverse().map(visitCard).join("")}</div>`}).join("")
       :'<p class="note">0</p>';
     bindVisitButtons();
   };
   const showDay=()=>{
+    if(!$("#o_day"))return;
     const day=$("#o_day").value;
-    if(!day){$("#o_day_totals").innerHTML="";$("#o_day_list").innerHTML="";return}
-    const rows=DB.opd.filter(o=>String(o.date)===day)
-      .sort((a,b)=>num(a.serial_no)-num(b.serial_no));
+    if(!day){$("#o_day_totals").innerHTML="";return}
+    const rows=DB.opd.filter(o=>String(o.date)===day);
     const tot=opdTotals(rows);
     const coll=collectionFor(day);
-    $("#o_day_totals").innerHTML=isOwner()?`<span class="k">Visits:</span> <b>${tot.visits}</b> · <span class="k">Patients:</span> ${tot.patients} · <span class="k">Billing:</span> ₹${tot.billing} · <span class="k">Final:</span> ₹${tot.final} · <span class="k">Received:</span> ₹${coll.total} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`:"";
-    $("#o_day_list").innerHTML=rows.length?rows.map(visitCard).join(""):'<p class="note">0</p>';
-    bindVisitButtons();
+    $("#o_day_totals").innerHTML=`<span class="k">Total bill:</span> <b>₹${tot.final}</b> · <span class="k">Received:</span> ₹${coll.total} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   const showRange=()=>{
+    if(!$("#o_range_start"))return;
     let start=$("#o_range_start").value;
     let end=$("#o_range_end").value;
-    if(!start||!end){$("#o_range_totals").innerHTML="";$("#o_range_list").innerHTML="";return}
+    if(!start||!end){$("#o_range_totals").innerHTML="";return}
     if(start>end)[start,end]=[end,start];
-    const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end})
-      .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
+    const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end});
     const tot=opdTotals(rows);
     const received=collectionRange(start,end);
-    $("#o_range_totals").innerHTML=isOwner()?`<span class="k">Visits:</span> <b>${tot.visits}</b> · <span class="k">Patients:</span> ${tot.patients} · <span class="k">Billing:</span> ₹${tot.billing} · <span class="k">Final:</span> ₹${tot.final} · <span class="k">Received:</span> ₹${received} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`:"";
-    $("#o_range_list").innerHTML=rows.length?rows.map(visitCard).join(""):'<p class="note">0</p>';
-    bindVisitButtons();
+    $("#o_range_totals").innerHTML=`<span class="k">Total bill:</span> <b>₹${tot.final}</b> · <span class="k">Received:</span> ₹${received} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
-  $("#o_day").onchange=showDay;
-  $("#o_range_start").onchange=showRange;
-  $("#o_range_end").onchange=showRange;
+  if($("#o_day"))$("#o_day").onchange=showDay;
+  if($("#o_range_start"))$("#o_range_start").onchange=showRange;
+  if($("#o_range_end"))$("#o_range_end").onchange=showRange;
   const saveParcha=async(withBill,btn)=>{
     const row=readIntake();
     if(!row.patient_name)return toast("Name required");
