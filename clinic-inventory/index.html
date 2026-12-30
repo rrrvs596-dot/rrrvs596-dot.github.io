@@ -1638,20 +1638,6 @@ function paidTick(o){
     :`<span class="duepill">Balance ₹${billDue(o)}</span>`;
   return o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`;
 }
-/* Owner confirmation: employee collects, owner only sees Paid /
-   Partial / Due with when and how much the employee collected. */
-function paymentConfirmationHTML(o){
-  const pays=DB.payments.filter(x=>x.opd_id===o.id)
-    .sort((a,b)=>String(a.payment_date||"").localeCompare(String(b.payment_date||""))||
-      String(a.created_at||"").localeCompare(String(b.created_at||"")));
-  const empPays=pays.filter(x=>x.received_by==="employee");
-  const due=billDue(o),paid=num(o.amount_paid);
-  const state=due<=0&&finalAmount(o)>0?"Paid":paid>0?"Partial":"Due";
-  const detail=empPays.length
-    ?empPays.map(x=>`₹${esc(x.amount)} ${esc(x.mode||"cash")} · ${fmtD(x.payment_date)}${x.is_bakaya?` · Bakaya ${fmtD(x.bill_date)}`:""}`).join(" · ")
-    :paid>0?`Collected ₹${paid}` :"Not collected";
-  return`<div class="histline"><span class="k">Payment:</span> <b>${state}</b> · Final amount ₹${esc(finalAmount(o))} · Paid ₹${esc(paid)}${due>0?` · Due ₹${due}`:""}<br>${detail}</div>`;
-}
 function vitalsText(o){
   const bits=[];
   if(o.age)bits.push(o.age+" yrs");if(o.sex)bits.push(o.sex);
@@ -2095,28 +2081,6 @@ function directFieldsHTML(){
     <div id="d_photo_prev"></div>
     <button class="btn" id="d_save">Save direct entry</button>`;
 }
-function counterCard(o){
-  const st=statusOf(o),manual=st==="manual",
-    billed=!manual&&!isWaiting(o)&&o.bill_total!==null&&o.bill_total!==undefined;
-  const due=manual?Math.max(0,Math.round((num(o.amount_to_collect!==undefined?o.amount_to_collect:billDue(o)))*100)/100)
-    :billed?billDue(o):feeDue(o);
-  const meds=(o.items||[]).filter(i=>i&&i.name);
-  const invs=(o.investigations||[]).filter(i=>i&&i.name);
-  return`<div class="histcard"><div class="top">
-    <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span>
-    <span class="note">· ${patientId(o)} · ${fmtD(o.date)}${o.mobile?" · "+esc(o.mobile):""}</span></div>
-    <div>${manual&&due<=0?`<span class="paidtick">${ic("check")} Prescription ready</span>`:paidTick(o)}</div></div>
-    ${visitLineHTML(o)}
-    ${meds.length?`<div class="histline"><span class="k">Medicines:</span><br>${meds.map(i=>esc(opdItemText(i))+(num(i.short)>0?` <b style="color:var(--red)">(${esc(i.short)} short)</b>`:"")).join("<br>")}</div>`:""}
-    ${invs.length?`<div class="histline"><span class="k">Investigations:</span> ${invs.map(i=>esc(i.name)).join("; ")}</div>`:""}
-    ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
-    ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
-    ${billed?`<div class="histline"><span class="k">Bill total:</span> <b>₹${esc(o.bill_total)}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${due>0?` · <span class="k">Balance:</span> <b>₹${due}</b>`:""}</div>`
-      :manual?`<div class="histline">Prescription ready.${due>0?` <span class="k">Final amount:</span> <b>₹${due}</b>`:""}</div>`
-      :`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"(paid)":"(unpaid)"} · Waiting</div>`}
-    ${due>0?`<div class="rowbtns"><button class="btn small" data-collect="${esc(o.id)}">${ic("opd")} Open · ₹${due}</button></div>`:""}
-  </div>`;
-}
 function bindCollectButtons(){
   $$("[data-collect]").forEach(b=>b.onclick=()=>{
     const o=DB.opd.find(x=>x.id===b.dataset.collect);if(o)paymentModal(o)});
@@ -2282,12 +2246,9 @@ function vOPD(){
   const t=today(),month=t.slice(0,7);
   const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)===t)
     .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
-  const bakaya=DB.opd.filter(o=>billDue(o)>0&&!isWaiting(o)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-  const confirmations=DB.opd.filter(o=>!isWaiting(o)&&(o.date===t||billDue(o)>0)&&
-    (o.bill_total!==null&&o.bill_total!==undefined||o.status==="manual"))
-    .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
-  const counterList=DB.opd.filter(o=>!isWaiting(o)&&(o.date===t||billDue(o)>0))
-    .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
+  /* v21: no duplicate Payments / Bakaya / Bills cards. The same
+     patient card (paid/partial/due, bakaya, Open-collect) lives
+     once, in Patient history below. */
   const coll=isOwner()?collectionFor(t):null;
   const todayVisits=DB.opd.filter(o=>String(o.date)===t).length;
   const monthVisits=DB.opd.filter(o=>String(o.date).startsWith(month)).length;
@@ -2303,19 +2264,6 @@ function vOPD(){
     <div class="stat"><div class="n" style="color:var(--teal2)">${totalPatients}</div><div class="l">Total patients</div></div></div>`:""}
   <div class="card"><h2>${ic("opd")} Waiting (${waiting.length})</h2><button class="btn sec small" data-refresh="1">Refresh list</button>
     ${waiting.length?waiting.map(queueCard).join(""):'<p class="note">0</p>'}</div>
-  ${isOwner()?`<div class="card"><h2>${ic("bill")} Payments (${confirmations.length})</h2>
-    <button class="btn sec small" data-refresh="1">Refresh</button>
-    ${confirmations.length?confirmations.map(o=>`<div class="histcard"><div class="top">
-      <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${o.mobile?esc(o.mobile)+" · ":""}Bill of ${fmtD(o.date)}</span></div>
-      <div>${paidTick(o)}</div></div>
-      ${paymentConfirmationHTML(o)}</div>`).join("")
-      :'<p class="note">₹0</p>'}</div>`:""}
-  <div class="card"><h2>${ic("bill")} Bakaya</h2>
-    ${bakaya.length?bakaya.map(o=>{const due=billDue(o);
-      return`<div class="histcard"><div class="top">
-      <div><span class="pname">${esc(o.patient_name)}</span></div>
-      <div><span class="duepill">₹${due}</span> <button class="btn small" data-collect="${esc(o.id)}">Collect</button></div></div>
-      </div>`}).join(""):'<p class="note">₹0</p>'}</div>
   <div class="card"><h2>${ic("opd")} Patient entry</h2>
     ${modeToggleHTML()}
     <div id="o_parcha_section" style="display:${opdMode()==="parcha"?"":"none"}">
@@ -2343,17 +2291,15 @@ function vOPD(){
     <button class="btn" id="o_save">Send</button></div>
     <div id="o_direct_section" style="display:${opdMode()==="direct"?"":"none"}">
     ${directFieldsHTML()}</div></div>
-  ${!isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2><button class="btn sec small" data-refresh="1">Refresh bills</button>
-    ${counterList.length?counterList.map(counterCard).join(""):'<p class="note">0</p>'}</div>`:""}
   <div class="card"><h2>${ic("search")} Patient history</h2>
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile / Patient ID"></div>
     <div id="o_list"></div></div>
   <div class="card"><h2>${ic("opd")} Date entries</h2>
-    <label>Date</label><input id="o_day" type="date" value="${t}" max="${t}">
+    <label>Date</label><input id="o_day" type="date" max="${t}">
     <div id="o_day_totals" class="histline"></div>
     <div id="o_day_list"></div>
-    <label>Start date</label><input id="o_range_start" type="date" value="${month}-01" max="${t}">
-    <label>End date</label><input id="o_range_end" type="date" value="${t}" max="${t}">
+    <label>Start date</label><input id="o_range_start" type="date" max="${t}">
+    <label>End date</label><input id="o_range_end" type="date" max="${t}">
     <div id="o_range_totals" class="histline"></div>
     <div id="o_range_list"></div></div>`;
   /* returning patient / old bakaya on mobile */
@@ -2501,7 +2447,8 @@ function vOPD(){
     bindVisitButtons();
   };
   const showDay=()=>{
-    const day=$("#o_day").value||t;
+    const day=$("#o_day").value;
+    if(!day){$("#o_day_totals").innerHTML="";$("#o_day_list").innerHTML="";return}
     const rows=DB.opd.filter(o=>String(o.date)===day)
       .sort((a,b)=>num(a.serial_no)-num(b.serial_no));
     const tot=opdTotals(rows);
@@ -2511,8 +2458,9 @@ function vOPD(){
     bindVisitButtons();
   };
   const showRange=()=>{
-    let start=$("#o_range_start").value||t;
-    let end=$("#o_range_end").value||t;
+    let start=$("#o_range_start").value;
+    let end=$("#o_range_end").value;
+    if(!start||!end){$("#o_range_totals").innerHTML="";$("#o_range_list").innerHTML="";return}
     if(start>end)[start,end]=[end,start];
     const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end})
       .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
@@ -2522,7 +2470,7 @@ function vOPD(){
     $("#o_range_list").innerHTML=rows.length?rows.map(visitCard).join(""):'<p class="note">0</p>';
     bindVisitButtons();
   };
-  showList("");showDay();showRange();
+  showList("");
   $("#o_q").oninput=e=>showList(e.target.value);
   $("#o_day").onchange=showDay;
   $("#o_range_start").onchange=showRange;
