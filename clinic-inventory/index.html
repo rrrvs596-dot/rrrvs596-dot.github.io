@@ -1735,6 +1735,34 @@ function monthCollection(monthStr){
   for(const o of DB.opd)if(String(o.date).startsWith(monthStr)&&!paidOpdIds.has(o.id)&&billDue(o)<=0)total+=num(o.amount);
   return Math.round(total*100)/100;
 }
+/* Cash received between two dates (inclusive), same counting as
+   collectionFor: payments rows by payment_date, legacy manual
+   amount only when fully received and no payment row exists. */
+function collectionRange(start,end){
+  const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
+  let total=0;
+  for(const p of DB.payments){
+    const d=String(p.payment_date||"").slice(0,10);
+    if(d>=start&&d<=end)total+=num(p.amount);
+  }
+  for(const o of DB.opd){
+    const d=String(o.date||"").slice(0,10);
+    if(d>=start&&d<=end&&!paidOpdIds.has(o.id)&&num(o.amount)>0&&billDue(o)<=0)total+=num(o.amount);
+  }
+  return Math.round(total*100)/100;
+}
+/* Visits = OPD entries (repeat patient counts every time).
+   Patients = unique patientKey count (repeat counts once). */
+function opdTotals(rows){
+  const r=n=>Math.round(n*100)/100;
+  return{
+    visits:rows.length,
+    patients:new Set(rows.map(patientKey)).size,
+    billing:r(rows.reduce((x,o)=>x+num(o.billing_amount||finalAmount(o)),0)),
+    final:r(rows.reduce((x,o)=>x+finalAmount(o),0)),
+    bakaya:r(rows.reduce((x,o)=>x+billDue(o),0)),
+  };
+}
 async function refreshData(){if(!DEMO)await loadAll()}
 /* Intake / finalize / payment go to the server actions; demo mode
    mirrors them locally so the flow can be tried without setup. */
@@ -2255,11 +2283,18 @@ function vOPD(){
   const counterList=DB.opd.filter(o=>o.date===t||billDue(o)>0)
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
   const coll=isOwner()?collectionFor(t):null;
+  const todayVisits=DB.opd.filter(o=>String(o.date)===t).length;
+  const monthVisits=DB.opd.filter(o=>String(o.date).startsWith(month)).length;
+  const totalPatients=new Set(DB.opd.map(patientKey)).size;
   $("#view").innerHTML=`
   ${fuCard()}
   ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
     <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.total}</div><div class="l">Collection · ${DB.opd.filter(o=>o.date===t).length} patients<br>Today's bills ₹${coll.todayBill} · Bakaya received ₹${coll.bakaya}</div></div>
     <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthCollection(month)}</div><div class="l">Month collection</div></div></div>`:""}
+  <div class="stats">
+    <div class="stat"><div class="n" style="color:var(--teal2)">${todayVisits}</div><div class="l">Today visits</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">${monthVisits}</div><div class="l">Month visits</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">${totalPatients}</div><div class="l">Total patients</div></div></div>
   <div class="card"><h2>${ic("opd")} Waiting (${waiting.length})</h2><button class="btn sec small" data-refresh="1">Refresh list</button>
     ${waiting.length?waiting.map(queueCard).join(""):'<p class="note">0</p>'}</div>
   ${isOwner()?`<div class="card"><h2>${ic("bill")} Payments (${confirmations.length})</h2>
@@ -2312,7 +2347,11 @@ function vOPD(){
   <div class="card"><h2>${ic("opd")} Date entries</h2>
     <label>Date</label><input id="o_day" type="date" value="${t}" max="${t}">
     <div id="o_day_totals" class="histline"></div>
-    <div id="o_day_list"></div></div>`;
+    <div id="o_day_list"></div>
+    <label>Start date</label><input id="o_range_start" type="date" value="${month}-01" max="${t}">
+    <label>End date</label><input id="o_range_end" type="date" value="${t}" max="${t}">
+    <div id="o_range_totals" class="histline"></div>
+    <div id="o_range_list"></div></div>`;
   /* returning patient / old bakaya on mobile */
   let oVisitTimer=null;
   $("#o_mobile").oninput=e=>{
@@ -2461,17 +2500,29 @@ function vOPD(){
     const day=$("#o_day").value||t;
     const rows=DB.opd.filter(o=>String(o.date)===day)
       .sort((a,b)=>num(a.serial_no)-num(b.serial_no));
-    const billingTotal=Math.round(rows.reduce((x,o)=>x+num(o.billing_amount||finalAmount(o)),0)*100)/100;
-    const finalTotal=Math.round(rows.reduce((x,o)=>x+finalAmount(o),0)*100)/100;
-    const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
+    const tot=opdTotals(rows);
     const coll=collectionFor(day);
-    $("#o_day_totals").innerHTML=`<span class="k">Patients:</span> <b>${rows.length}</b> · <span class="k">Billing:</span> ₹${billingTotal} · <span class="k">Final:</span> ₹${finalTotal} · <span class="k">Received:</span> ₹${coll.total} · <span class="k">Bakaya:</span> <b>₹${bakayaTotal}</b>`;
+    $("#o_day_totals").innerHTML=`<span class="k">Visits:</span> <b>${tot.visits}</b> · <span class="k">Patients:</span> ${tot.patients} · <span class="k">Billing:</span> ₹${tot.billing} · <span class="k">Final:</span> ₹${tot.final} · <span class="k">Received:</span> ₹${coll.total} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
     $("#o_day_list").innerHTML=rows.length?rows.map(visitCard).join(""):'<p class="note">0</p>';
     bindVisitButtons();
   };
-  showList("");showDay();
+  const showRange=()=>{
+    let start=$("#o_range_start").value||t;
+    let end=$("#o_range_end").value||t;
+    if(start>end)[start,end]=[end,start];
+    const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end})
+      .sort((a,b)=>String(b.date).localeCompare(String(a.date))||num(b.serial_no)-num(a.serial_no));
+    const tot=opdTotals(rows);
+    const received=collectionRange(start,end);
+    $("#o_range_totals").innerHTML=`<span class="k">Visits:</span> <b>${tot.visits}</b> · <span class="k">Patients:</span> ${tot.patients} · <span class="k">Billing:</span> ₹${tot.billing} · <span class="k">Final:</span> ₹${tot.final} · <span class="k">Received:</span> ₹${received} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
+    $("#o_range_list").innerHTML=rows.length?rows.map(visitCard).join(""):'<p class="note">0</p>';
+    bindVisitButtons();
+  };
+  showList("");showDay();showRange();
   $("#o_q").oninput=e=>showList(e.target.value);
   $("#o_day").onchange=showDay;
+  $("#o_range_start").onchange=showRange;
+  $("#o_range_end").onchange=showRange;
   const saveParcha=async(withBill,btn)=>{
     const row=readIntake();
     if(!row.patient_name)return toast("Name required");
