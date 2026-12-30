@@ -97,6 +97,7 @@ th{color:var(--mut);font-size:12px}
 .histbody{display:none}
 .histcard.open .histbody{display:block}
 .histchev{color:var(--mut);font-weight:800}
+.sectiontoggle{cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;justify-content:space-between;align-items:center}
 .stat[data-stat-filter]{cursor:pointer}
 .histline{margin-top:5px;font-size:13.5px;overflow-wrap:anywhere}
 .histline .k{color:var(--mut);font-weight:700}
@@ -603,7 +604,9 @@ function render(){
   </main>
   <nav>${tabs.map(([id,label,icon])=>`<button data-tab="${id}" class="${TAB===id?"on":""}">${ic(icon)}${label}${id==="returns"&&(c.exp+c.soon)>0?`<span class="dot">${c.exp+c.soon}</span>`:""}</button>`).join("")}</nav>`;
   $$("nav button").forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
-  $$("[data-stat-filter]").forEach(el=>el.onclick=()=>{FILTER=el.dataset.statFilter;QUERY="";if(TAB==="stock")render();else goTab("stock")});
+  $$("[data-stat-filter]").forEach(el=>el.onclick=()=>{FILTER=el.dataset.statFilter;QUERY="";collectDraft();
+    if(TAB!=="stock"){TAB="stock";NAV_STACK.push("stock");try{history.pushState({clinicTab:"stock"},"")}catch(e){}}
+    render();$("#app")?.scrollTo?.(0,0)});
   const bb=$("#backBtn");if(bb)bb.onclick=()=>{if(NAV_STACK.length>1||document.querySelector(".modal,.photoviewer"))history.back()};
   ({stock:vStock,receive:vReceive,usage:vUsage,opd:vOPD,bills:vBills,returns:vReturns,records:vRecords}[TAB])();
   restoreDraftFields();
@@ -2304,8 +2307,9 @@ function vOPD(){
   const t=today(),month=t.slice(0,7);
   const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)===t)
     .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
-  /* v24: Patient history header stream hamesha open, tap par full
-     long card. Bakaya header me. Bills hidden
+  /* v25: alag OPD list section me sirf patient headers. Neeche
+     Patient history band; tap karne par hi detailed full cards.
+     Bakaya header me. Bills hidden
      (owner only, totals employee ko nahi), open karne par date-wise
      sirf total bill / received / bakaya. */
   const coll=isOwner()?collectionFor(t):null;
@@ -2353,9 +2357,12 @@ function vOPD(){
   ${isOwner()&&pendingChangeReqs().length?`<div class="card"><h2>${ic("opd")} Change requests (${pendingChangeReqs().length})</h2>
     ${pendingChangeReqs().map(r=>`<div class="histline"><b>${esc(r.patient_name||"Patient")}</b>
       <span class="rowbtns"><button class="btn small" data-change-done="${esc(r.id)}">Done</button></span></div>`).join("")}</div>`:""}
-  <div class="card"><h2>${ic("search")} Patient history</h2>
+  <div class="card"><h2>${ic("opd")} OPD list</h2>
+    <div id="o_opd_list"></div></div>
+  <div class="card"><h2 class="sectiontoggle" id="history_toggle" role="button" aria-expanded="false"><span>${ic("search")} Patient history</span><span class="histchev" id="history_chev">▸</span></h2>
+    <div id="history_body" style="display:none">
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile / Patient ID"></div>
-    <div id="o_list"></div></div>
+    <div id="o_list"></div></div></div>
   ${isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2>
     <button class="btn sec small" id="bills_open" type="button">Open bills</button>
     <div id="bills_body" style="display:none">
@@ -2496,16 +2503,12 @@ function vOPD(){
     ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Notified"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
   </div>`};
   const bindVisitButtons=()=>{
-    $$("[data-hist-toggle]").forEach(h=>h.onclick=()=>{
-      const card=h.closest(".histcard");const open=card.classList.toggle("open");
-      h.setAttribute("aria-expanded",open?"true":"false");
-      const ch=h.querySelector(".histchev");if(ch)ch.textContent=open?"▾":"▸"});
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
     $$("[data-change-request]").forEach(b=>b.onclick=()=>{
       const o=DB.opd.find(x=>x.id===b.dataset.changeRequest);if(o)notifyChangeRequest(o,b)});
     bindCollectButtons();setTimeout(hydratePrescriptionThumbs,0)};
-  const showList=q=>{
+  const patientGroups=q=>{
     const groups=new Map();
     for(const o of DB.opd){const k=patientKey(o);
       if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)}
@@ -2515,16 +2518,30 @@ function vOPD(){
     if(q){const needle=q.trim().toLowerCase();
       list=list.filter(rows=>rows.some(o=>(o.patient_name+" "+(o.mobile||"")+" "+patientId(o)+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(needle)))}
     list.sort((a,b)=>String(b[b.length-1].date).localeCompare(String(a[a.length-1].date)));
-    list=list.slice(0,30);
-    $("#o_list").innerHTML=list.length?list.map(rows=>{
-      const last=rows[rows.length-1];
-      const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
-      const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
-      return`<div class="histcard"><div class="histhead" data-hist-toggle="1" role="button" aria-expanded="false"><div class="top">
-        <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
-        <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`} <span class="histchev">▸</span></div></div>
-        <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div></div>
-        <div class="histbody">${rows.slice().reverse().map(visitCard).join("")}</div></div>`}).join("")
+    return list.slice(0,30);
+  };
+  const patientHeaderHTML=rows=>{
+    const last=rows[rows.length-1];
+    const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
+    const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
+    return`<div class="top">
+      <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
+      <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
+      <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
+  };
+  /* OPD list: sirf headers, detailed card yahan nahi. */
+  const showOpdList=()=>{
+    const list=patientGroups("");
+    $("#o_opd_list").innerHTML=list.length
+      ?list.map(rows=>`<div class="histcard opdheadcard">${patientHeaderHTML(rows)}</div>`).join("")
+      :'<p class="note">0</p>';
+  };
+  /* Patient history open hone par hi detailed full cards render hote hain. */
+  const showList=q=>{
+    const list=patientGroups(q);
+    $("#o_list").innerHTML=list.length?list.map(rows=>
+      `<div class="histcard open">${patientHeaderHTML(rows)}
+        <div class="histbody">${rows.slice().reverse().map(visitCard).join("")}</div></div>`).join("")
       :'<p class="note">0</p>';
     bindVisitButtons();
   };
@@ -2548,7 +2565,14 @@ function vOPD(){
     const received=collectionRange(start,end);
     $("#o_range_totals").innerHTML=`<span class="k">Total bill:</span> <b>₹${tot.final}</b> · <span class="k">Received:</span> ₹${received} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
-  showList("");
+  showOpdList();
+  $("#history_toggle").onclick=()=>{
+    const body=$("#history_body"),open=body.style.display==="none";
+    body.style.display=open?"":"none";
+    $("#history_toggle").setAttribute("aria-expanded",open?"true":"false");
+    $("#history_chev").textContent=open?"▾":"▸";
+    if(open)showList($("#o_q").value);else $("#o_list").innerHTML="";
+  };
   $("#o_q").oninput=e=>showList(e.target.value);
   if($("#o_day"))$("#o_day").onchange=showDay;
   if($("#o_range_start"))$("#o_range_start").onchange=showRange;
