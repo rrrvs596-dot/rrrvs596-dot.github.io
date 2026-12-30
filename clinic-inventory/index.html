@@ -93,6 +93,11 @@ th{color:var(--mut);font-size:12px}
 .histcard .pname{font-weight:800;font-size:15.5px}
 .visitsec{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .histcard .amt{font-weight:800;color:var(--teal2);font-size:15.5px}
+.histhead{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.histbody{display:none}
+.histcard.open .histbody{display:block}
+.histchev{color:var(--mut);font-weight:800}
+.stat[data-stat-filter]{cursor:pointer}
 .histline{margin-top:5px;font-size:13.5px;overflow-wrap:anywhere}
 .histline .k{color:var(--mut);font-weight:700}
 .opdrow{border:1px solid var(--line);border-radius:13px;padding:10px 12px 12px;margin-top:10px;background:#fbfdfe;position:relative}
@@ -590,14 +595,15 @@ function render(){
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     <div class="stats">
-      <div class="stat red"><div class="n">${c.exp}</div><div class="l">Expired batches</div></div>
-      <div class="stat amber"><div class="n">${c.soon}</div><div class="l">Expiring in 90 days</div></div>
-      <div class="stat gold"><div class="n">${c.low}</div><div class="l">Low / out of stock</div></div>
+      <div class="stat red" data-stat-filter="expired"><div class="n">${c.exp}</div><div class="l">Expired batches</div></div>
+      <div class="stat amber" data-stat-filter="soon"><div class="n">${c.soon}</div><div class="l">Expiring in 90 days</div></div>
+      <div class="stat gold" data-stat-filter="low"><div class="n">${c.low}</div><div class="l">Low / out of stock</div></div>
     </div>
     <div id="view"></div>
   </main>
   <nav>${tabs.map(([id,label,icon])=>`<button data-tab="${id}" class="${TAB===id?"on":""}">${ic(icon)}${label}${id==="returns"&&(c.exp+c.soon)>0?`<span class="dot">${c.exp+c.soon}</span>`:""}</button>`).join("")}</nav>`;
   $$("nav button").forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
+  $$("[data-stat-filter]").forEach(el=>el.onclick=()=>{FILTER=el.dataset.statFilter;QUERY="";if(TAB==="stock")render();else goTab("stock")});
   const bb=$("#backBtn");if(bb)bb.onclick=()=>{if(NAV_STACK.length>1||document.querySelector(".modal,.photoviewer"))history.back()};
   ({stock:vStock,receive:vReceive,usage:vUsage,opd:vOPD,bills:vBills,returns:vReturns,records:vRecords}[TAB])();
   restoreDraftFields();
@@ -2298,7 +2304,8 @@ function vOPD(){
   const t=today(),month=t.slice(0,7);
   const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)===t)
     .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
-  /* v22: one merged patient card in Patient history. Bills hidden
+  /* v24: Patient history header stream hamesha open, tap par full
+     long card. Bakaya header me. Bills hidden
      (owner only, totals employee ko nahi), open karne par date-wise
      sirf total bill / received / bakaya. */
   const coll=isOwner()?collectionFor(t):null;
@@ -2489,6 +2496,10 @@ function vOPD(){
     ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Notified"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
   </div>`};
   const bindVisitButtons=()=>{
+    $$("[data-hist-toggle]").forEach(h=>h.onclick=()=>{
+      const card=h.closest(".histcard");const open=card.classList.toggle("open");
+      h.setAttribute("aria-expanded",open?"true":"false");
+      const ch=h.querySelector(".histchev");if(ch)ch.textContent=open?"▾":"▸"});
     $$("[data-opd-edit]").forEach(b=>b.onclick=()=>editOPDEntry(b.dataset.opdEdit));
     $$("[data-opd-delete]").forEach(b=>b.onclick=()=>deleteOPDEntry(b.dataset.opdDelete));
     $$("[data-change-request]").forEach(b=>b.onclick=()=>{
@@ -2509,11 +2520,11 @@ function vOPD(){
       const last=rows[rows.length-1];
       const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
       const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
-      return`<div class="histcard"><div class="top">
+      return`<div class="histcard"><div class="histhead" data-hist-toggle="1" role="button" aria-expanded="false"><div class="top">
         <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
-        <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
-        <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>
-        ${rows.slice().reverse().map(visitCard).join("")}</div>`}).join("")
+        <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`} <span class="histchev">▸</span></div></div>
+        <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div></div>
+        <div class="histbody">${rows.slice().reverse().map(visitCard).join("")}</div></div>`}).join("")
       :'<p class="note">0</p>';
     bindVisitButtons();
   };
