@@ -676,7 +676,13 @@ function medCard(m){
 }
 function bindMedButtons(){
   $$("[data-editbatch]").forEach(b=>b.onclick=()=>editBatch(b.dataset.editbatch));
-  $$("[data-delbatch]").forEach(b=>b.onclick=async()=>{if(confirm("Delete this batch?")){await remove("batches",b.dataset.delbatch);await audit("delete","Batch deleted");toast("Batch deleted");render()}});
+  $$("[data-delbatch]").forEach(b=>b.onclick=async()=>{
+    if(!isOwner())return;
+    const ok=await confirmAction("Delete this batch?","","Delete batch");
+    if(!ok)return;
+    b.disabled=true;
+    try{await remove("batches",b.dataset.delbatch);await audit("delete","Batch deleted");toast("Batch deleted");render()}
+    catch(e){b.disabled=false;toast("Could not delete batch: "+e.message)}});
   $$("[data-editmed]").forEach(b=>b.onclick=()=>editMedicine(b.dataset.editmed));
 }
 
@@ -769,8 +775,8 @@ function physicalCountModal(){
     progress();
   });
   el.querySelector("#pc_close").onclick=()=>{el.remove();render()};
-  el.querySelector("#pc_clear").onclick=()=>{
-    if(!confirm("Clear?"))return;
+  el.querySelector("#pc_clear").onclick=async()=>{
+    if(!(await confirmAction("Clear counted values?","","Clear")))return;
     for(const id of Object.keys(counts))delete counts[id];
     pcSaveDraft(counts);
     el.querySelectorAll("[data-pc-qty]").forEach(i=>{i.value="";i.closest("[data-pc-row]").classList.remove("counted")});
@@ -848,7 +854,8 @@ function editBatch(id){
     await audit("edit","Batch edited: "+m.name+" "+b.batch_no);el.remove();toast("Saved");render()};
 }
 function editMedicine(id){
-  const m=medById(id);
+  if(!isOwner())return;
+  const m=medById(id);if(!m)return;
   const el=modal(`<h2>Edit medicine</h2>
     <label>Brand name</label><input id="em_name" value="${esc(m.name)}">
     <label>Generic / combination</label><input id="em_gen" value="${esc(m.generic||"")}">
@@ -864,9 +871,32 @@ function editMedicine(id){
     await update("medicines",id,{name:$("#em_name").value.trim(),generic:$("#em_gen").value.trim(),strength:$("#em_str").value.trim(),
       form:$("#em_form").value.trim(),unit:$("#em_unit").value.trim(),company:$("#em_co").value.trim(),mrp:num($("#em_mrp").value)||null});
     await audit("edit","Medicine edited: "+m.name);el.remove();toast("Saved");render()};
-  el.querySelector("#em_del").onclick=async()=>{if(!confirm("Delete medicine?"))return;
-    for(const b of batchesOf(id))await remove("batches",b.id);
-    await remove("medicines",id);await audit("delete","Medicine deleted: "+m.name);el.remove();toast("Deleted");render()};
+  el.querySelector("#em_del").onclick=async()=>{
+    const batchCount=batchesOf(id).length;
+    const ok=await confirmAction("Delete medicine?",
+      `<b>${esc(m.name)}${m.strength?" "+esc(m.strength):""}</b>${batchCount?`<br>${batchCount} batch${batchCount===1?"":"es"} also deleted`:""}`,
+      "Delete medicine");
+    if(!ok)return;
+    const btn=el.querySelector("#em_del");btn.disabled=true;btn.textContent="Deleting…";
+    try{
+      if(DEMO){
+        DB.batches=DB.batches.filter(b=>b.medicine_id!==id);
+        DB.medicines=DB.medicines.filter(x=>x.id!==id);saveDemo();
+      }else{
+        try{await api("delete_medicine",{medicine_id:id})}
+        catch(e){
+          // Older server without delete_medicine: same delete via mutate.
+          if(!/bad action/i.test(e.message))throw e;
+          for(const b of batchesOf(id))await remove("batches",b.id);
+          await remove("medicines",id);
+          await audit("delete","Medicine deleted: "+m.name);
+        }
+        DB.batches=DB.batches.filter(b=>b.medicine_id!==id);
+        DB.medicines=DB.medicines.filter(x=>x.id!==id);
+      }
+      el.remove();toast("Medicine deleted");render();
+    }catch(e){btn.disabled=false;btn.textContent="Delete medicine";
+      toast("Could not delete medicine: "+e.message)}};
 }
 /* ================= Receive + Scan ================= */
 const FORM_UNIT={Tablet:"tablet",Capsule:"capsule",Syrup:"bottle",Drops:"bottle",Injection:"vial",Cream:"tube",Powder:"sachet",Other:"tablet"};
