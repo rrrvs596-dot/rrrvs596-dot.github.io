@@ -229,7 +229,7 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .pcsummary .line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
 .pcsummary .line:last-child{border-bottom:0}
 
-/* ===== 3D cosmetic layer (v33): pastel glass, raised cards, colour-coded icons =====
+/* ===== 3D cosmetic layer (v34): pastel glass, raised cards, colour-coded icons =====
    Visual only — layout, labels and workflow unchanged. Colour = meaning:
    fees teal, medicine purple, attention/bakaya orange, expired red, paid green. */
 :root{--navy:#173a5e;--navy2:#24507e;--teal:#0e8a94;--teal2:#0b5e6b;--ink:#1b2f42;--mut:#5a6f82;--line:#e2eaf2;--radius:22px;
@@ -834,7 +834,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v33${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v34${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -2107,6 +2107,21 @@ function bindBillingToggle(id){
     box.querySelectorAll("[data-billmode]").forEach(x=>x.classList.toggle("on",x===c));
   });
 }
+/* v34 split payment: Cash + UPI alag rows, total dono ka yog.
+   Sirf ek field bharna bhi chalta hai. */
+const splitOf=opts=>{const cash=Math.max(0,num(opts.cashAmount)),upi=Math.max(0,num(opts.upiAmount));
+  if(opts.cashAmount!==undefined||opts.upiAmount!==undefined)
+    return{cash,upi,total:Math.round((cash+upi)*100)/100,
+      mode:cash>0&&upi>0?"cash+upi":upi>0?"upi":"cash"};
+  const total=Math.max(0,num(opts.amountReceived)),mode=opts.paymentMode||"cash";
+  return{cash:mode==="cash"?total:0,upi:mode==="upi"?total:0,total,mode}};
+const pushSplitPayments=(opdId,split,extra)=>{const rows=[];
+  for(const part of[{amount:split.cash,mode:"cash"},{amount:split.upi,mode:"upi"}]){
+    if(!(part.amount>0))continue;
+    const row={id:uid(),opd_id:opdId,amount:part.amount,mode:part.mode,kind:"medicine",
+      received_by:ROLE,...extra,created_at:new Date().toISOString()};
+    DB.payments.push(row);rows.push(row)}
+  return rows};
 async function doIntake(row,feePaid,mode){
   // Fee pehle collect (alag), phir parcha owner ke paas.
   if(!DEMO)return api("intake",{row,fee_paid:feePaid,payment_mode:mode});
@@ -2171,8 +2186,9 @@ async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigatio
   return{ok:true,opd:o,med_total:medTotal,inv_total:invTotal,price_missing:priceMissing,
     billing_amount:billingAmt,final_amount:fin,due:Math.max(0,fin-o.amount_paid)};
 }
-async function doPayment(opdId,amount,mode,kind="medicine"){
-  if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode,kind});
+async function doPayment(opdId,amount,mode,kind="medicine",split=null){
+  if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode,kind,
+    ...(kind==="medicine"&&split?{cash_amount:split.cash,upi_amount:split.upi}:{})});
   const o=DB.opd.find(x=>x.id===opdId);
   if(kind==="fee"){
     if(o.fee_paid)throw new Error("Fee is already paid");
@@ -2185,19 +2201,23 @@ async function doPayment(opdId,amount,mode,kind="medicine"){
   const manual=o.status==="manual";
   const maxDue=manual||billed?billDue(o):feeDue(o);
   if(amount>maxDue)throw new Error("Amount > balance ₹"+maxDue);
-  const payment={id:uid(),opd_id:opdId,amount,mode,kind:"medicine",received_by:ROLE,payment_date:today(),
-    bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
-  DB.payments.push(payment);
+  const sp=split||splitOf({amountReceived:amount,paymentMode:mode});
+  const payments=pushSplitPayments(opdId,sp,{payment_date:today(),
+    bill_date:o.date,is_bakaya:today()>o.date});
   o.amount_paid=Math.round((num(o.amount_paid)+amount)*100)/100;o.amount=o.amount_paid;
-  o.payment_mode=mode;o.status=manual?"manual":billed?billStatus(o):"waiting";
-  saveDemo();return{ok:true,payment,due:manual||billed?billDue(o):feeDue(o),status:o.status};
+  o.payment_mode=sp.mode;o.status=manual?"manual":billed?billStatus(o):"waiting";
+  saveDemo();return{ok:true,payment:payments[0],payments,cash_amount:sp.cash,upi_amount:sp.upi,
+    due:manual||billed?billDue(o):feeDue(o),status:o.status};
 }
 /* Direct entry: full entry in one go. Employee is always
    manual; owner chooses app billing or manual. */
 async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,opts={}){
   if(!DEMO)return api("direct_entry",{row,items:picked.map(p=>({medicine_id:p.mid,qty:p.qty,dose:p.dose||"",days:p.days||0})),
     investigations,complaint,diagnosis,follow_up_date:followUp||"",
-    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,manual_total:opts.manualTotal||0,discount_percent:opts.discountPercent||0,payment_mode:opts.paymentMode||"cash",fee_paid:opts.feePaid===true});
+    billing_mode:opts.billingMode||"manual",amount_received:splitOf(opts).total,
+    cash_amount:splitOf(opts).cash,upi_amount:splitOf(opts).upi,
+    manual_total:opts.manualTotal||0,discount_percent:opts.discountPercent||0,
+    payment_mode:splitOf(opts).mode,fee_payment_mode:opts.feeMode||"cash",fee_paid:opts.feePaid===true});
   const appBilling=opts.billingMode==="app";
   const date=row.date||today();
   const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
@@ -2214,9 +2234,9 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
       ...(appBilling?{amount:r.total}:{}),allocations:r.allocations});
   }
   rec.items=items;
-  if(rec.fee_paid&&rec.fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:rec.fee,mode:opts.paymentMode||"cash",kind:"fee",
+  if(rec.fee_paid&&rec.fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:rec.fee,mode:opts.feeMode||"cash",kind:"fee",
     received_by:ROLE,payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()});
-  const received=Math.max(0,num(opts.amountReceived));
+  const split=splitOf(opts),received=split.total;
   if(appBilling){
     const invTotal=Math.round(investigations.reduce((x,i)=>x+num(i.price),0)*100)/100;
     for(const inv of investigations){
@@ -2232,9 +2252,8 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     rec.bill_total=Math.round((billingAmt-rec.discount_amount)*100)/100;
     const paidNow=Math.min(received,rec.bill_total);
     rec.amount_paid=paidNow;rec.amount=paidNow;
-    rec.payment_mode=paidNow>0?(opts.paymentMode||"cash"):"";
-    if(paidNow>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:paidNow,mode:rec.payment_mode,kind:"medicine",
-      received_by:ROLE,payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()});
+    rec.payment_mode=paidNow>0?split.mode:"";
+    if(paidNow>0)pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false});
     rec.status=billStatus(rec);saveDemo();
     return{ok:true,manual:false,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
   }
@@ -2246,9 +2265,8 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     rec.discount_amount=Math.round(billingAmt*discPct)/100;
     const total=Math.round((billingAmt-rec.discount_amount)*100)/100;
     rec.amount_paid=received;rec.amount=total;
-    if(received>0){rec.payment_mode=opts.paymentMode||"cash";
-      DB.payments.push({id:uid(),opd_id:rec.id,amount:received,mode:rec.payment_mode,kind:"medicine",received_by:ROLE,
-        payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()})}}
+    if(received>0){rec.payment_mode=split.mode;
+      pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false})}}
   saveDemo();
   return{ok:true,manual:true,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:0,inv_total:0,price_missing:0};
 }
@@ -2265,10 +2283,10 @@ function billingSectionHTML(pfx,showReceived=true){
     ${[0,10,15,20].map(x=>`<button type="button" class="chip ${x===0?"on":""}" data-discount="${x}">${x}%</button>`).join("")}</div></div></div>
     <div id="${pfx}_final_box" class="histline"></div>
     ${showReceived?`<div class="grid2">
-    <div><label>Received amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
-    <input id="${pfx}_received" type="number" step="any" min="0" placeholder="₹" style="flex:1">
+    <div><label>Cash amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
+    <input id="${pfx}_cash" type="number" step="any" min="0" placeholder="₹" style="flex:1">
     <button type="button" class="btn sec small" id="${pfx}_same">Same</button></div></div>
-    <div><label>Payment mode</label><select id="${pfx}_pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>`:""}
+    <div><label>UPI amount (₹)</label><input id="${pfx}_upi" type="number" step="any" min="0" placeholder="₹"></div></div>`:""}
     <div id="${pfx}_bakaya_box" class="histline"></div>`;
 }
 function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
@@ -2280,7 +2298,9 @@ function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
   const billing=()=>billingMode()==="manual"?num(q("#"+pfx+"_bill_total")?.value)
     :(previewTotal===null?null:Math.round((previewTotal+invTotal())*100)/100);
   const finalAmt=()=>{const b=billing();return b===null?null:Math.round(b*(100-discount))/100};
-  const received=()=>num(q("#"+pfx+"_received")?.value);
+  const cashAmt=()=>Math.max(0,num(q("#"+pfx+"_cash")?.value));
+  const upiAmt=()=>Math.max(0,num(q("#"+pfx+"_upi")?.value));
+  const received=()=>Math.round((cashAmt()+upiAmt())*100)/100;
   const paint=()=>{
     const manual=billingMode()==="manual",total=billing(),fin=finalAmt(),paid=already()+received();
     if(q("#"+pfx+"_bill_wrap"))q("#"+pfx+"_bill_wrap").style.display=manual?"":"none";
@@ -2291,14 +2311,15 @@ function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
       +(discount&&total!==null?` · <span class="k">Discount:</span> ₹${Math.round(total*discount)/100}`:"")
       +(already()>0?` · <span class="k">Already received:</span> ₹${already()}`:"");
     q("#"+pfx+"_bakaya_box").innerHTML=fin===null?""
-      :`<span class="k">Bakaya:</span> <b style="color:${fin-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((fin-paid)*100)/100)}</b>${paid>fin?` <b style="color:var(--red)">Received > Final</b>`:""}`;
+      :`<span class="k">Received:</span> <b>₹${received()}</b> · <span class="k">Bakaya:</span> <b style="color:${fin-paid>0?"var(--red)":"inherit"}">₹${Math.max(0,Math.round((fin-paid)*100)/100)}</b>${paid>fin?` <b style="color:var(--red)">Received > Final</b>`:""}`;
   };
   q("#"+pfx+"_discount").querySelectorAll("[data-discount]").forEach(c=>c.onclick=()=>{
     discount=num(c.dataset.discount);
     q("#"+pfx+"_discount").querySelectorAll("[data-discount]").forEach(x=>x.classList.toggle("on",x===c));
     paint()});
   if(q("#"+pfx+"_same"))q("#"+pfx+"_same").onclick=()=>{const f=finalAmt();
-    if(f!==null){q("#"+pfx+"_received").value=Math.max(0,Math.round((f-already())*100)/100);paint()}};
+    if(f!==null){q("#"+pfx+"_cash").value=Math.max(0,Math.round((f-already())*100)/100);
+      q("#"+pfx+"_upi").value="";paint()}};
   const refresh=()=>{
     if(billingMode()!=="app"){paint();return}
     clearTimeout(previewTimer);const my=++seq;
@@ -2325,11 +2346,12 @@ function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
   rowsEl.addEventListener("input",refresh);rowsEl.addEventListener("change",refresh);
   rowsEl.addEventListener("click",()=>setTimeout(refresh,50));
   if(invRowsEl){invRowsEl.addEventListener("input",paint);invRowsEl.addEventListener("change",paint)}
-  if(q("#"+pfx+"_received"))q("#"+pfx+"_received").addEventListener("input",paint);
+  if(q("#"+pfx+"_cash"))q("#"+pfx+"_cash").addEventListener("input",paint);
+  if(q("#"+pfx+"_upi"))q("#"+pfx+"_upi").addEventListener("input",paint);
   q("#"+pfx+"_bill_total").addEventListener("input",paint);
   refresh();paint();
-  return{discount:()=>discount,billing,final:finalAmt,received,
-    mode:()=>q("#"+pfx+"_pay_mode")?.value||"cash",refresh,paint,
+  return{discount:()=>discount,billing,final:finalAmt,received,cash:cashAmt,upi:upiAmt,
+    mode:()=>cashAmt()>0&&upiAmt()>0?"cash+upi":upiAmt()>0?"upi":"cash",refresh,paint,
     error:()=>{const f=finalAmt();
       return f!==null&&already()+received()>f?"Received > Final amount ₹"+f:""}};
 }
@@ -2343,17 +2365,26 @@ function paymentModal(o){
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}${o.fee_paid?"":` <button type="button" class="btn sec small" id="pay_fee">Collect fee ₹${esc(o.fee)}</button>`}</div>
     <div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Received:</span> <b>₹${esc(o.amount_paid||0)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
-    <label>${num(o.amount_paid)>0?"Bakaya received amount (₹)":"Received amount (₹)"}</label><div style="display:flex;gap:6px;align-items:center">
-    <input id="pay_amt" type="number" step="any" min="0" value="${due}" style="flex:1">
-    <button type="button" class="btn sec small" id="pay_same">Same</button></div>
+    <div class="grid2">
+    <div><label>Cash amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
+    <input id="pay_cash" type="number" step="any" min="0" value="${due}" style="flex:1">
+    <button type="button" class="btn sec small" id="pay_same">Same</button></div></div>
+    <div><label>UPI amount (₹)</label><input id="pay_upi" type="number" step="any" min="0" placeholder="₹"></div></div>
     <div id="pay_bakaya" class="histline"></div>
-    <label>Payment mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
+    <label>Fee mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
     <button class="btn" id="pay_save">${ic("check")} Save final</button>
     <button class="btn sec" id="pay_cancel">Cancel</button>`);
-  const paintPayBakaya=()=>{const left=Math.max(0,Math.round((due-num(el.querySelector("#pay_amt").value))*100)/100);
-    el.querySelector("#pay_bakaya").innerHTML=`<span class="k">Bakaya:</span> <b>₹${left}</b>`};
-  el.querySelector("#pay_amt").addEventListener("input",paintPayBakaya);paintPayBakaya();
-  el.querySelector("#pay_same").onclick=()=>{el.querySelector("#pay_amt").value=due;paintPayBakaya()};
+  const paySplit=()=>{const cash=Math.max(0,num(el.querySelector("#pay_cash").value)),
+    upi=Math.max(0,num(el.querySelector("#pay_upi").value));
+    return{cash,upi,total:Math.round((cash+upi)*100)/100,
+      mode:cash>0&&upi>0?"cash+upi":upi>0?"upi":"cash"}};
+  const paintPayBakaya=()=>{const sp=paySplit(),
+    left=Math.max(0,Math.round((due-sp.total)*100)/100);
+    el.querySelector("#pay_bakaya").innerHTML=`<span class="k">Received:</span> <b>₹${sp.total}</b> · <span class="k">Bakaya:</span> <b>₹${left}</b>`};
+  el.querySelector("#pay_cash").addEventListener("input",paintPayBakaya);
+  el.querySelector("#pay_upi").addEventListener("input",paintPayBakaya);paintPayBakaya();
+  el.querySelector("#pay_same").onclick=()=>{el.querySelector("#pay_cash").value=due;
+    el.querySelector("#pay_upi").value="";paintPayBakaya()};
   el.querySelector("#pay_cancel").onclick=()=>{el.remove();captureBaseline()};
   if(el.querySelector("#pay_fee"))el.querySelector("#pay_fee").onclick=async()=>{
     const b=el.querySelector("#pay_fee");b.disabled=true;b.textContent="Saving…";
@@ -2362,13 +2393,13 @@ function paymentModal(o){
       await refreshData();el.remove();toast("Fee received");render();
     }catch(e){b.disabled=false;b.textContent="Collect fee ₹"+o.fee;toast("Could not save: "+e.message)}};
   el.querySelector("#pay_save").onclick=async()=>{
-    const amount=num(el.querySelector("#pay_amt").value),mode=el.querySelector("#pay_mode").value;
+    const sp=paySplit(),amount=sp.total,mode=sp.mode;
     if(amount<=0)return toast("Amount required");
     if(amount>due)return toast("Amount > balance ₹"+due);
     const btn=el.querySelector("#pay_save");btn.disabled=true;btn.textContent="Saving…";
     try{
-      const r=await doPayment(o.id,amount,mode);
-      await audit("payment",`${o.patient_name} ₹${amount} ${mode}`+(r.payment?.is_bakaya?` — bakaya of ${fmtD(o.date)} bill received`:"")+(r.due>0?` · bakaya ₹${r.due} left`:" · fully paid"));
+      const r=await doPayment(o.id,amount,mode,"medicine",sp);
+      await audit("payment",`${o.patient_name} ₹${amount} (Cash ₹${sp.cash} + UPI ₹${sp.upi})`+(r.payment?.is_bakaya?` — bakaya of ${fmtD(o.date)} bill received`:"")+(r.due>0?` · bakaya ₹${r.due} left`:" · fully paid"));
       await refreshData();el.remove();
       toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid");
       render();
@@ -2617,15 +2648,15 @@ function bindDirectEntry(){
       if(bill.error()){btn.disabled=false;btn.textContent="Save direct entry";return toast(bill.error())}
       const r=await doDirect(row,picked,$("#d_complaint").value.trim(),$("#d_diagnosis").value.trim(),
         $("#d_fu").value||"",invPicked,
-        {billingMode:manual?"manual":"app",amountReceived:paidAmt,manualTotal,discountPercent:bill.discount(),paymentMode:bill.mode(),feePaid:feeSel().paid});
+        {billingMode:manual?"manual":"app",amountReceived:paidAmt,cashAmount:bill.cash(),upiAmount:bill.upi(),manualTotal,discountPercent:bill.discount(),paymentMode:bill.mode(),feePaid:feeSel().paid,feeMode:feeSel().mode});
       let photoNote="";
       if(selectedPhoto){
         try{await uploadPrescriptionPhoto(selectedPhoto.blob,r.opd.id,row.date)}
         catch(e){photoNote=" — photo could not be uploaded"}
       }
       await audit(manual?"opd-manual":"bill",manual
-        ?`${name} direct manual billing ₹${manualTotal} discount ${bill.discount()}% final ₹${r.opd.amount} paid ₹${paidAmt}`
-        :`${name} direct billing ₹${r.billing_amount??r.opd.bill_total} discount ${bill.discount()}% final ₹${r.opd.bill_total} paid ₹${paidAmt}`);
+        ?`${name} direct manual billing ₹${manualTotal} discount ${bill.discount()}% final ₹${r.opd.amount} paid ₹${paidAmt} (Cash ₹${bill.cash()} + UPI ₹${bill.upi()})`
+        :`${name} direct billing ₹${r.billing_amount??r.opd.bill_total} discount ${bill.discount()}% final ₹${r.opd.bill_total} paid ₹${paidAmt} (Cash ₹${bill.cash()} + UPI ₹${bill.upi()})`);
       await refreshData();clearDraft("opd");
       toast((manual?`Saved · Serial ${r.opd.serial_no}, paid ₹${paidAmt}, bakaya ₹${billDue(r.opd)}`
         :`Saved · Serial ${r.opd.serial_no}, bill ₹${r.opd.bill_total}, `+(r.price_missing?` (${r.price_missing} Price missing)`:"")+photoNote)
