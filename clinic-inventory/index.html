@@ -594,7 +594,7 @@ function render(){
   if(!NAV_READY){NAV_READY=true;NAV_STACK=[TAB];try{history.pushState({clinicTab:TAB},"")}catch(e){}}
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v28${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     <div class="stats">
@@ -1624,7 +1624,7 @@ function editOPDEntry(id){
       }
       const billed=o.bill_total!==null&&o.bill_total!==undefined;
       const invTotal=(o.investigations||[]).reduce((s,i)=>s+num(i.price),0);
-      const newBilling=billed?Math.round((num(o.fee)+medTotal+invTotal)*100)/100:null;
+      const newBilling=billed?Math.round((medTotal+invTotal)*100)/100:null;
       const discPct=[0,10,15,20].includes(num(o.discount_percent))?num(o.discount_percent):0;
       const discAmt=billed?Math.round(newBilling*discPct)/100:0;
       const newBill=billed?Math.round((newBilling-discAmt)*100)/100:o.bill_total;
@@ -1638,14 +1638,14 @@ function editOPDEntry(id){
       const newReceived=num(el.querySelector("#e_received").value);
       if(newReceived!==num(o.amount_paid)){
         if(DEMO){const diff=Math.round((newReceived-num(o.amount_paid))*100)/100;
-          if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",received_by:"owner",
+          if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",kind:"medicine",received_by:"owner",
             payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()});
-          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id).reverse();
+          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id&&x.kind!=="fee").reverse();
             for(const x of rows){if(left<=0)break;const cut=Math.min(left,num(x.amount));
               x.amount=Math.round((num(x.amount)-cut)*100)/100;left=Math.round((left-cut)*100)/100}
             DB.payments=DB.payments.filter(x=>num(x.amount)>0)}
           o.amount_paid=newReceived;if(o.status!=="manual")o.amount=newReceived;
-          o.fee_paid=newReceived>=num(o.fee);saveDemo()}
+          saveDemo()}
         else await api("correct_received",{opd_id:o.id,amount_paid:newReceived});
       }
       await audit("opd-edit",`${name} ₹${amt}`+(newItems.length?" · "+newItems.map(opdItemText).join("; "):""));
@@ -1664,7 +1664,7 @@ const opdFee=()=>{const f=num(setting("opd_fee"));return f>0?f:30};
 const billDue=o=>o.status==="manual"?Math.max(0,Math.round((num(o.amount)-num(o.amount_paid??o.amount))*100)/100)
   :o.bill_total===null||o.bill_total===undefined?0:Math.max(0,Math.round((num(o.bill_total)-num(o.amount_paid))*100)/100);
 const finalAmount=o=>o.status==="manual"?num(o.amount):num(o.bill_total);
-const feeDue=o=>Math.max(0,Math.round((num(o.fee)-num(o.amount_paid))*100)/100);
+const feeDue=o=>o.fee_paid?0:num(o.fee);
 function billStatus(o){
   if(o.bill_total===null||o.bill_total===undefined)return"waiting";
   if(billDue(o)<=0)return"paid";
@@ -1757,44 +1757,72 @@ const invText=i=>i.name+(i.price!==null&&i.price!==undefined&&i.price!==""?` ₹
    payments rows (bakaya money lands in the receiving day, marked as
    bakaya with the bill date). Old records without payments count
    their amount on their own date, once. */
+/* v28: Fees aur Medicine hamesha alag. payment.kind fee/medicine;
+   purani rows (kind nahi) me pehle fee tak fee, baaki medicine. */
+function paymentSplits(){
+  const byOpd=new Map();
+  for(const p of DB.payments){if(!byOpd.has(p.opd_id))byOpd.set(p.opd_id,[]);byOpd.get(p.opd_id).push(p)}
+  const out=[];
+  for(const [opdId,rows] of byOpd){
+    const o=DB.opd.find(x=>x.id===opdId);
+    let feeLeft=o?num(o.fee):0;
+    const sorted=[...rows].sort((a,b)=>String(a.created_at||a.payment_date||"").localeCompare(String(b.created_at||b.payment_date||"")));
+    for(const p of sorted){
+      if(p.kind==="fee"){out.push({p,fee:num(p.amount),medicine:0});feeLeft=Math.max(0,feeLeft-num(p.amount));continue}
+      if(p.kind==="medicine"){out.push({p,fee:0,medicine:num(p.amount)});continue}
+      const feePart=Math.min(feeLeft,num(p.amount));feeLeft-=feePart;
+      out.push({p,fee:feePart,medicine:Math.round((num(p.amount)-feePart)*100)/100});
+    }
+  }
+  return out;
+}
 function collectionFor(dateStr){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let todayBill=0,bakaya=0;
-  for(const p of DB.payments){
+  let fees=0,medicine=0,bakaya=0;
+  for(const {p,fee,medicine:med} of paymentSplits()){
     if(p.payment_date!==dateStr)continue;
-    if(p.is_bakaya||(p.bill_date&&p.bill_date<dateStr))bakaya+=num(p.amount);
-    else todayBill+=num(p.amount);
+    fees+=fee;medicine+=med;
+    if(p.is_bakaya||(p.bill_date&&p.bill_date<dateStr))bakaya+=med;
   }
   for(const o of DB.opd){
-    // Legacy manual amount counts only when fully received; a manual
-    // amount still due is the employee's collect target, not cash.
-    if(o.date===dateStr&&!paidOpdIds.has(o.id)&&num(o.amount)>0&&billDue(o)<=0)todayBill+=num(o.amount);
+    if(o.date===dateStr&&!paidOpdIds.has(o.id)&&num(o.amount)>0&&billDue(o)<=0){
+      const feePart=o.fee_paid?Math.min(num(o.fee),num(o.amount)):0;
+      fees+=feePart;medicine+=num(o.amount)-feePart;
+    }
   }
   const r=n=>Math.round(n*100)/100;
-  return{total:r(todayBill+bakaya),todayBill:r(todayBill),bakaya:r(bakaya)};
+  return{fees:r(fees),medicine:r(medicine),bakaya:r(bakaya),total:r(fees+medicine),todayBill:r(medicine)};
 }
 function monthCollection(monthStr){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let total=0;
-  for(const p of DB.payments)if(String(p.payment_date||"").startsWith(monthStr))total+=num(p.amount);
-  for(const o of DB.opd)if(String(o.date).startsWith(monthStr)&&!paidOpdIds.has(o.id)&&billDue(o)<=0)total+=num(o.amount);
-  return Math.round(total*100)/100;
+  let fees=0,medicine=0;
+  for(const {p,fee,medicine:med} of paymentSplits()){
+    if(!String(p.payment_date||"").startsWith(monthStr))continue;
+    fees+=fee;medicine+=med;
+  }
+  for(const o of DB.opd)if(String(o.date).startsWith(monthStr)&&!paidOpdIds.has(o.id)&&billDue(o)<=0){
+    const feePart=o.fee_paid?Math.min(num(o.fee),num(o.amount)):0;
+    fees+=feePart;medicine+=num(o.amount)-feePart;
+  }
+  const r=n=>Math.round(n*100)/100;
+  return{fees:r(fees),medicine:r(medicine),total:r(fees+medicine)};
 }
-/* Cash received between two dates (inclusive), same counting as
-   collectionFor: payments rows by payment_date, legacy manual
-   amount only when fully received and no payment row exists. */
 function collectionRange(start,end){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let total=0;
-  for(const p of DB.payments){
+  let fees=0,medicine=0;
+  for(const {p,fee,medicine:med} of paymentSplits()){
     const d=String(p.payment_date||"").slice(0,10);
-    if(d>=start&&d<=end)total+=num(p.amount);
+    if(d>=start&&d<=end){fees+=fee;medicine+=med}
   }
   for(const o of DB.opd){
     const d=String(o.date||"").slice(0,10);
-    if(d>=start&&d<=end&&!paidOpdIds.has(o.id)&&num(o.amount)>0&&billDue(o)<=0)total+=num(o.amount);
+    if(d>=start&&d<=end&&!paidOpdIds.has(o.id)&&num(o.amount)>0&&billDue(o)<=0){
+      const feePart=o.fee_paid?Math.min(num(o.fee),num(o.amount)):0;
+      fees+=feePart;medicine+=num(o.amount)-feePart;
+    }
   }
-  return Math.round(total*100)/100;
+  const r=n=>Math.round(n*100)/100;
+  return{fees:r(fees),medicine:r(medicine),total:r(fees+medicine)};
 }
 /* Visits = OPD entries (repeat patient counts every time).
    Patients = unique patientKey count (repeat counts once). */
@@ -1838,15 +1866,15 @@ function bindBillingToggle(id){
   });
 }
 async function doIntake(row,feePaid,mode){
-  feePaid=false; // Send stage: basic details only, no money yet
+  // Fee pehle collect (alag), phir parcha owner ke paas.
   if(!DEMO)return api("intake",{row,fee_paid:feePaid,payment_mode:mode});
   const fee=opdFee(),date=row.date||today();
   const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
   const rec={id:uid(),...row,date,serial_no:serial,fee,fee_paid:feePaid,bill_total:null,
-    amount_paid:feePaid?fee:0,amount:feePaid?fee:0,payment_mode:feePaid?mode:"",
+    amount_paid:0,amount:0,payment_mode:feePaid?mode:"",
     status:"waiting",items:[],complaint:"",diagnosis:"",created_by:ROLE,created_at:new Date().toISOString()};
   DB.opd.push(rec);
-  if(feePaid&&fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:fee,mode,received_by:ROLE,
+  if(feePaid&&fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:fee,mode,kind:"fee",received_by:ROLE,
     payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
   saveDemo();return{ok:true,opd:rec,...localVisitInfo(rec.mobile,rec.id)};
 }
@@ -1874,9 +1902,9 @@ async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigatio
       investigations:investigations.map(i=>({name:i.name,price:null})),bill_total:null,status:"manual",
       billing_amount:billingAmt,discount_percent:discPct,discount_amount:discAmt});
     o.amount_paid=Math.round((alreadyPaid+paidNow)*100)/100;
-    o.amount=Math.max(fin,o.amount_paid);o.fee_paid=o.amount_paid>=num(o.fee);
+    o.amount=Math.max(fin,o.amount_paid);
     if(paidNow>0){o.payment_mode=opts.paymentMode||"cash";
-      DB.payments.push({id:uid(),opd_id:o.id,amount:paidNow,mode:o.payment_mode,received_by:ROLE,
+      DB.payments.push({id:uid(),opd_id:o.id,amount:paidNow,mode:o.payment_mode,kind:"medicine",received_by:ROLE,
         payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()})}
     saveDemo();return{ok:true,manual:true,opd:o,med_total:0,inv_total:0,price_missing:0,
       billing_amount:billingAmt,final_amount:fin,due:Math.max(0,fin-o.amount_paid)};
@@ -1887,33 +1915,39 @@ async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigatio
     if(ex){if(inv.price!==null)ex.price=inv.price}
     else DB.investigations.push({id:uid(),name:inv.name,price:inv.price,created_at:new Date().toISOString()});
   }
-  const billingAmt=Math.round((num(o.fee)+medTotal+invTotal)*100)/100;
+  const billingAmt=Math.round((medTotal+invTotal)*100)/100;
   const discAmt=Math.round(billingAmt*discPct)/100;
   const fin=Math.round((billingAmt-discAmt)*100)/100;
   const paidNow=Math.min(receivedNow,Math.max(0,fin-alreadyPaid));
   Object.assign(o,{complaint,diagnosis,follow_up_date:followUp||null,items,investigations,
     bill_total:fin,billing_amount:billingAmt,discount_percent:discPct,discount_amount:discAmt});
   o.amount_paid=Math.round((alreadyPaid+paidNow)*100)/100;o.amount=o.amount_paid;
-  o.fee_paid=o.amount_paid>=num(o.fee);
   if(paidNow>0){o.payment_mode=opts.paymentMode||"cash";
-    DB.payments.push({id:uid(),opd_id:o.id,amount:paidNow,mode:o.payment_mode,received_by:ROLE,
+    DB.payments.push({id:uid(),opd_id:o.id,amount:paidNow,mode:o.payment_mode,kind:"medicine",received_by:ROLE,
       payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()})}
   o.status=billStatus(o);saveDemo();
   return{ok:true,opd:o,med_total:medTotal,inv_total:invTotal,price_missing:priceMissing,
     billing_amount:billingAmt,final_amount:fin,due:Math.max(0,fin-o.amount_paid)};
 }
-async function doPayment(opdId,amount,mode){
-  if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode});
+async function doPayment(opdId,amount,mode,kind="medicine"){
+  if(!DEMO)return api("record_payment",{opd_id:opdId,amount,payment_mode:mode,kind});
   const o=DB.opd.find(x=>x.id===opdId);
+  if(kind==="fee"){
+    if(o.fee_paid)throw new Error("Fee is already paid");
+    const payment={id:uid(),opd_id:opdId,amount,mode,kind:"fee",received_by:ROLE,payment_date:today(),
+      bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
+    DB.payments.push(payment);o.fee_paid=amount>=num(o.fee);saveDemo();
+    return{ok:true,payment,due:billDue(o),status:o.status};
+  }
   const billed=o.bill_total!==null&&o.bill_total!==undefined;
   const manual=o.status==="manual";
   const maxDue=manual||billed?billDue(o):feeDue(o);
   if(amount>maxDue)throw new Error("Amount > balance ₹"+maxDue);
-  const payment={id:uid(),opd_id:opdId,amount,mode,received_by:ROLE,payment_date:today(),
+  const payment={id:uid(),opd_id:opdId,amount,mode,kind:"medicine",received_by:ROLE,payment_date:today(),
     bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
   DB.payments.push(payment);
   o.amount_paid=Math.round((num(o.amount_paid)+amount)*100)/100;o.amount=o.amount_paid;
-  o.payment_mode=mode;o.fee_paid=o.amount_paid>=num(o.fee);o.status=manual?"manual":billed?billStatus(o):"waiting";
+  o.payment_mode=mode;o.status=manual?"manual":billed?billStatus(o):"waiting";
   saveDemo();return{ok:true,payment,due:manual||billed?billDue(o):feeDue(o),status:o.status};
 }
 /* Direct entry: full entry in one go. Employee is always
@@ -1921,11 +1955,11 @@ async function doPayment(opdId,amount,mode){
 async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,opts={}){
   if(!DEMO)return api("direct_entry",{row,items:picked.map(p=>({medicine_id:p.mid,qty:p.qty,dose:p.dose||"",days:p.days||0})),
     investigations,complaint,diagnosis,follow_up_date:followUp||"",
-    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,manual_total:opts.manualTotal||0,discount_percent:opts.discountPercent||0,payment_mode:opts.paymentMode||"cash"});
+    billing_mode:opts.billingMode||"manual",amount_received:opts.amountReceived||0,manual_total:opts.manualTotal||0,discount_percent:opts.discountPercent||0,payment_mode:opts.paymentMode||"cash",fee_paid:opts.feePaid===true});
   const appBilling=opts.billingMode==="app";
   const date=row.date||today();
   const serial=DB.opd.filter(o=>o.date===date).reduce((m,o)=>Math.max(m,num(o.serial_no)),0)+1;
-  const rec={id:uid(),...row,date,serial_no:serial,fee:appBilling?opdFee():0,fee_paid:false,
+  const rec={id:uid(),...row,date,serial_no:serial,fee:opdFee(),fee_paid:opts.feePaid===true,
     bill_total:null,amount_paid:0,amount:0,payment_mode:"",status:"waiting",items:[],
     complaint,diagnosis,follow_up_date:followUp||null,created_by:ROLE,created_at:new Date().toISOString()};
   DB.opd.push(rec);
@@ -1938,6 +1972,8 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
       ...(appBilling?{amount:r.total}:{}),allocations:r.allocations});
   }
   rec.items=items;
+  if(rec.fee_paid&&rec.fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:rec.fee,mode:opts.paymentMode||"cash",kind:"fee",
+    received_by:ROLE,payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
   const received=Math.max(0,num(opts.amountReceived));
   if(appBilling){
     const invTotal=Math.round(investigations.reduce((x,i)=>x+num(i.price),0)*100)/100;
@@ -1947,15 +1983,15 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
       else DB.investigations.push({id:uid(),name:inv.name,price:inv.price,created_at:new Date().toISOString()});
     }
     rec.investigations=investigations;
-    const billingAmt=Math.round((rec.fee+medTotal+invTotal)*100)/100;
+    const billingAmt=Math.round((medTotal+invTotal)*100)/100;
     const discPct=[0,10,15,20].includes(num(opts.discountPercent))?num(opts.discountPercent):0;
     rec.billing_amount=billingAmt;rec.discount_percent=discPct;
     rec.discount_amount=Math.round(billingAmt*discPct)/100;
     rec.bill_total=Math.round((billingAmt-rec.discount_amount)*100)/100;
     const paidNow=Math.min(received,rec.bill_total);
-    rec.amount_paid=paidNow;rec.amount=paidNow;rec.fee_paid=paidNow>=rec.fee;
+    rec.amount_paid=paidNow;rec.amount=paidNow;
     rec.payment_mode=paidNow>0?(opts.paymentMode||"cash"):"";
-    if(paidNow>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:paidNow,mode:rec.payment_mode,
+    if(paidNow>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:paidNow,mode:rec.payment_mode,kind:"medicine",
       received_by:ROLE,payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
     rec.status=billStatus(rec);saveDemo();
     return{ok:true,manual:false,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
@@ -1969,7 +2005,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     const total=Math.round((billingAmt-rec.discount_amount)*100)/100;
     rec.amount_paid=received;rec.amount=total;
     if(received>0){rec.payment_mode=opts.paymentMode||"cash";
-      DB.payments.push({id:uid(),opd_id:rec.id,amount:received,mode:rec.payment_mode,received_by:ROLE,
+      DB.payments.push({id:uid(),opd_id:rec.id,amount:received,mode:rec.payment_mode,kind:"medicine",received_by:ROLE,
         payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()})}}
   saveDemo();
   return{ok:true,manual:true,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:0,inv_total:0,price_missing:0};
@@ -1981,7 +2017,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
    -> Bakaya. Labels/fields/buttons only. */
 function billingSectionHTML(pfx,showReceived=true){
   return `<div class="grid2">
-    <div><label>Billing amount (₹)</label><div id="${pfx}_bill_box" class="histline"></div>
+    <div><label>Medicine bill (₹)</label><div id="${pfx}_bill_box" class="histline"></div>
     <div id="${pfx}_bill_wrap"><input id="${pfx}_bill_total" type="number" step="any" min="0" placeholder="₹"></div></div>
     <div><label>Discount</label><div class="fuchips" id="${pfx}_discount">
     ${[0,10,15,20].map(x=>`<button type="button" class="chip ${x===0?"on":""}" data-discount="${x}">${x}%</button>`).join("")}</div></div></div>
@@ -2036,7 +2072,7 @@ function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
             if(b.selling_price===null||b.selling_price===undefined)pm++;
             mt+=take*num(b.selling_price);left-=take;if(left<=0)break}}
           if(my!==seq)return;
-          previewTotal=Math.round((opdFee()+mt)*100)/100;priceMissing=pm;previewError=""}
+          previewTotal=Math.round(mt*100)/100;priceMissing=pm;previewError=""}
         else{const r=await api("direct_total",{items:picked.map(x=>({medicine_id:x.mid,qty:x.qty}))});
           if(my!==seq)return;
           previewTotal=num(r.total);priceMissing=num(r.price_missing);previewError=""}
@@ -2063,7 +2099,8 @@ function paymentModal(o){
   const el=modal(`<h2>${esc(o.patient_name)}</h2>
     <p class="note"><b>${esc(o.patient_name)}</b>${o.serial_no?` · Serial ${esc(o.serial_no)}`:""} · Bill of ${fmtD(o.date)}${o.date<today()?" (bakaya)":""}</p>
     ${visitLineHTML(o)}
-    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Billing amount:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final amount:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Saved received:</span> <b>₹${esc(o.amount_paid||0)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
+    <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}${o.fee_paid?"":` <button type="button" class="btn sec small" id="pay_fee">Collect fee ₹${esc(o.fee)}</button>`}</div>
+    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Received:</span> <b>₹${esc(o.amount_paid||0)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
     <label>${num(o.amount_paid)>0?"Bakaya received amount (₹)":"Received amount (₹)"}</label><div style="display:flex;gap:6px;align-items:center">
     <input id="pay_amt" type="number" step="any" min="0" value="${due}" style="flex:1">
     <button type="button" class="btn sec small" id="pay_same">Same</button></div>
@@ -2076,6 +2113,12 @@ function paymentModal(o){
   el.querySelector("#pay_amt").addEventListener("input",paintPayBakaya);paintPayBakaya();
   el.querySelector("#pay_same").onclick=()=>{el.querySelector("#pay_amt").value=due;paintPayBakaya()};
   el.querySelector("#pay_cancel").onclick=()=>{el.remove();captureBaseline()};
+  if(el.querySelector("#pay_fee"))el.querySelector("#pay_fee").onclick=async()=>{
+    const b=el.querySelector("#pay_fee");b.disabled=true;b.textContent="Saving…";
+    try{await doPayment(o.id,num(o.fee),el.querySelector("#pay_mode").value,"fee");
+      await audit("payment",`${o.patient_name} fee ₹${o.fee} received`);
+      await refreshData();el.remove();toast("Fee received");render();
+    }catch(e){b.disabled=false;b.textContent="Collect fee ₹"+o.fee;toast("Could not save: "+e.message)}};
   el.querySelector("#pay_save").onclick=async()=>{
     const amount=num(el.querySelector("#pay_amt").value),mode=el.querySelector("#pay_mode").value;
     if(amount<=0)return toast("Amount required");
@@ -2089,6 +2132,19 @@ function paymentModal(o){
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save final";toast("Could not save: "+e.message)}
   };
+}
+function feeSectionHTML(pfx){
+  return`<div class="grid2"><div><label>Fee ₹${opdFee()}</label><div class="fuchips" id="${pfx}_fee">
+    <button type="button" class="chip on" data-feepaid="1">Fee paid</button>
+    <button type="button" class="chip" data-feepaid="0">Fee unpaid</button></div></div>
+    <div><label>Fee mode</label><select id="${pfx}_fee_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select></div></div>`;
+}
+function bindFeeSection(pfx){
+  const box=document.getElementById(pfx+"_fee");if(!box)return()=>({paid:true,mode:"cash"});
+  box.querySelectorAll("[data-feepaid]").forEach(c=>c.onclick=()=>{
+    box.querySelectorAll("[data-feepaid]").forEach(x=>x.classList.toggle("on",x===c))});
+  return()=>({paid:box.querySelector("[data-feepaid].on")?.dataset.feepaid!=="0",
+    mode:document.getElementById(pfx+"_fee_mode")?.value||"cash"});
 }
 function intakeFieldsHTML(){
   /* Parcha format: patient name, address, mobile, vitals, weight. */
@@ -2105,7 +2161,7 @@ function intakeFieldsHTML(){
     <div><label>SpO2</label><input id="o_spo2" placeholder="98%"></div></div>
     <label>Weight</label><input id="o_weight" placeholder="60 kg">
     <label>Date</label><input id="o_date" type="date" value="${today()}" max="${today()}">
-    ${isOwner()?`<p class="note">Fee: ₹${opdFee()}</p>`:""}`;
+    ${feeSectionHTML("o")}`;
 }
 function readIntake(){
   return{patient_name:$("#o_name").value.trim(),mobile:$("#o_mobile").value.trim(),
@@ -2127,6 +2183,7 @@ function directFieldsHTML(){
     <button class="btn sec" id="d_add" type="button">+ Add medicine</button>
     ${isOwner()?`<label>Investigations</label><div id="d_invrows"></div>
     <button class="btn sec" id="d_invadd" type="button">+ Add investigation</button>`:""}
+    ${feeSectionHTML("d")}
     ${billingToggleHTML("d_billmode")}
     ${billingSectionHTML("d")}
     <label>Follow-up date</label><input id="d_fu" type="date">
@@ -2182,7 +2239,7 @@ function queueCard(o){
   return`<div class="histcard"><div class="top">
     <div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span>
     <span class="note">· ${fmtD(o.date)}</span></div>
-    <div>${isOwner()?paidTick(o):`<span class="pill grey">Sent</span>`}</div></div>
+    <div>${isOwner()?paidTick(o):`<span class="pill grey">Sent</span> ${o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`}`}</div></div>
     ${parchaLines(o)}
     ${visitLineHTML(o)}
     ${isOwner()?`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"paid":"unpaid"} · <span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
@@ -2254,7 +2311,7 @@ function finalizeModal(o){
       }
       await audit(manual?"opd-manual":"bill",manual
         ?`${o.patient_name} manual entry ₹${r.opd.amount}`
-        :`${o.patient_name} bill ₹${r.opd.bill_total} (fee ₹${o.fee} + medicines ₹${r.med_total} + investigations ₹${r.inv_total||0})`);
+        :`${o.patient_name} medicine bill ₹${r.opd.bill_total} (medicines ₹${r.med_total} + investigations ₹${r.inv_total||0}) · fee ₹${o.fee} ${o.fee_paid?"paid":"unpaid"}`);
       await refreshData();el.remove();
       toast(`Sent · Final ₹${r.final_amount??finalAmount(r.opd)} · Bakaya ₹${billDue(r.opd)}`+(r.price_missing?` · Price missing: ${r.price_missing}`:"")+photoNote);
       render();
@@ -2272,6 +2329,7 @@ function bindDirectEntry(){
     $("#d_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
   }
   bindBillingToggle("d_billmode");
+  const feeSel=bindFeeSection("d");
   const bill=bindBillingSection(document,"d",rowsEl,invRowsEl,()=>0);
   $$("#d_billmode [data-billmode]").forEach(c=>c.addEventListener("click",()=>setTimeout(bill.refresh,0)));
   let dVisitTimer=null;
@@ -2317,7 +2375,7 @@ function bindDirectEntry(){
       if(bill.error()){btn.disabled=false;btn.textContent="Save direct entry";return toast(bill.error())}
       const r=await doDirect(row,picked,$("#d_complaint").value.trim(),$("#d_diagnosis").value.trim(),
         $("#d_fu").value||"",invPicked,
-        {billingMode:manual?"manual":"app",amountReceived:paidAmt,manualTotal,discountPercent:bill.discount(),paymentMode:bill.mode()});
+        {billingMode:manual?"manual":"app",amountReceived:paidAmt,manualTotal,discountPercent:bill.discount(),paymentMode:bill.mode(),feePaid:feeSel().paid});
       let photoNote="";
       if(selectedPhoto){
         try{await uploadPrescriptionPhoto(selectedPhoto.blob,r.opd.id,row.date)}
@@ -2345,14 +2403,17 @@ function vOPD(){
      (owner only, totals employee ko nahi), open karke date/range
      select + Show dabane par sirf total bill / received / bakaya. */
   const coll=isOwner()?collectionFor(t):null;
+  const monthColl=isOwner()?monthCollection(month):null;
   const todayVisits=DB.opd.filter(o=>String(o.date)===t).length;
   const monthVisits=DB.opd.filter(o=>String(o.date).startsWith(month)).length;
   const totalPatients=new Set(DB.opd.map(patientKey)).size;
   $("#view").innerHTML=`
   ${fuCard()}
   ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.total}</div><div class="l">Collection · ${DB.opd.filter(o=>o.date===t).length} patients<br>Today's bills ₹${coll.todayBill} · Bakaya received ₹${coll.bakaya}</div></div>
-    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthCollection(month)}</div><div class="l">Month collection</div></div></div>`:""}
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.fees}</div><div class="l">Today fees · ${DB.opd.filter(o=>o.date===t).length} patients</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${coll.medicine}</div><div class="l">Today medicine<br>Bakaya received ₹${coll.bakaya}</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthColl.fees}</div><div class="l">Month fees</div></div>
+    <div class="stat"><div class="n" style="color:var(--teal2)">₹${monthColl.medicine}</div><div class="l">Month medicine</div></div></div>`:""}
   ${isOwner()?`<div class="stats">
     <div class="stat"><div class="n" style="color:var(--teal2)">${todayVisits}</div><div class="l">Today visits</div></div>
     <div class="stat"><div class="n" style="color:var(--teal2)">${monthVisits}</div><div class="l">Month visits</div></div>
@@ -2473,6 +2534,7 @@ function vOPD(){
   if(invRowsEl){buildInvRow(invRowsEl);
   $("#o_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};}
   bindBillingToggle("o_billmode");
+  const feeSel=bindFeeSection("o");
   const bill=rowsEl?bindBillingSection(document,"o",rowsEl,invRowsEl,()=>0):null;
   if(bill)$$("#o_billmode [data-billmode]").forEach(c=>c.addEventListener("click",()=>setTimeout(bill.refresh,0)));
   const fuInput=$("#o_fu"),fuChips=$$("#o_fuchips .chip");
@@ -2524,8 +2586,9 @@ function vOPD(){
     <div class="histline"><span class="k">Diagnosis:</span> ${esc(o.diagnosis||"—")}</div>
     <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))+(isOwner()&&i.amount!==undefined?` ₹${esc(i.amount)}`:"")).join("; ")||"—"}</div>
     ${(o.investigations||[]).length?`<div class="histline"><span class="k">Investigations:</span> ${o.investigations.map(i=>esc(isOwner()?invText(i):i.name)).join("; ")}</div>`:""}
-    ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Billing:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:isOwner()?`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"paid":"unpaid"}</div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
-    ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
+    <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}</div>
+    ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
+    ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`${x.kind==="fee"?"Fee ":"Medicine "}₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
     ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
     <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
     ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
@@ -2585,7 +2648,7 @@ function vOPD(){
     const rows=DB.opd.filter(o=>String(o.date)===day);
     const tot=opdTotals(rows);
     const coll=collectionFor(day);
-    $("#o_day_totals").innerHTML=`<span class="k">Total bill:</span> <b>₹${tot.final}</b> · <span class="k">Received:</span> ₹${coll.total} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
+    $("#o_day_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${coll.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${coll.medicine} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   const showRange=()=>{
     if(!$("#o_range_start"))return;
@@ -2596,7 +2659,7 @@ function vOPD(){
     const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end});
     const tot=opdTotals(rows);
     const received=collectionRange(start,end);
-    $("#o_range_totals").innerHTML=`<span class="k">Total bill:</span> <b>₹${tot.final}</b> · <span class="k">Received:</span> ₹${received} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
+    $("#o_range_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${received.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${received.medicine} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   showOpdList();
   $("#history_toggle").onclick=()=>{
@@ -2630,7 +2693,8 @@ function vOPD(){
     if(withBill&&bill.error())return toast(bill.error());
     const label=btn.textContent;btn.disabled=true;btn.textContent="Sending…";
     try{
-      const intake=await doIntake(row,false,"cash");
+      const fee=feeSel();
+      const intake=await doIntake(row,fee.paid,fee.mode);
       const o=intake.opd;
       let r=null;
       if(withBill){
