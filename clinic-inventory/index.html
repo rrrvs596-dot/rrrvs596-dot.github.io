@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clinic Inventory</title>
 <meta name="theme-color" content="#e9f0f8">
+<meta name="color-scheme" content="light only">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Clinic Inventory">
@@ -228,7 +229,7 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .pcsummary .line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
 .pcsummary .line:last-child{border-bottom:0}
 
-/* ===== 3D cosmetic layer (v30): pastel glass, raised cards, colour-coded icons =====
+/* ===== 3D cosmetic layer (v31): pastel glass, raised cards, colour-coded icons =====
    Visual only — layout, labels and workflow unchanged. Colour = meaning:
    fees teal, medicine purple, attention/bakaya orange, expired red, paid green. */
 :root{--navy:#173a5e;--navy2:#24507e;--teal:#0e8a94;--teal2:#0b5e6b;--ink:#1b2f42;--mut:#5a6f82;--line:#e2eaf2;--radius:22px;
@@ -237,10 +238,12 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
   --sh-lg:0 6px 14px rgba(38,64,96,.10),0 24px 54px rgba(38,64,96,.20)}
 body{color:var(--ink);-webkit-font-smoothing:antialiased;
   background:linear-gradient(135deg,#f6e9ee 0%,#eef2f8 34%,#e3eef7 68%,#d9e9f4 100%)}
+html{background:#e8eff7}
 #app{background:
   radial-gradient(560px 320px at 92% -70px,rgba(125,190,235,.38),rgba(125,190,235,0) 66%),
   radial-gradient(520px 320px at -12% 90px,rgba(244,190,205,.34),rgba(244,190,205,0) 66%),
-  radial-gradient(640px 420px at 50% 115%,rgba(140,220,205,.22),rgba(140,220,205,0) 70%)}
+  radial-gradient(640px 420px at 50% 115%,rgba(140,220,205,.22),rgba(140,220,205,0) 70%),
+  linear-gradient(135deg,#f6e9ee 0%,#eef2f8 34%,#e3eef7 68%,#d9e9f4 100%)}
 /* Header: frosted glass panel */
 header{background:linear-gradient(135deg,rgba(255,255,255,.86),rgba(244,248,252,.78));backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
   color:var(--navy);border-bottom:1px solid rgba(255,255,255,.75);box-shadow:0 10px 30px rgba(38,64,96,.13),inset 0 1px 0 #fff}
@@ -831,7 +834,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v30${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v31${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
