@@ -205,6 +205,23 @@ nav button.on svg.ic{stroke-width:2.15}
 textarea.bigtext{width:100%;min-height:104px;resize:vertical;line-height:1.5;padding:12px}
 textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,116,144,.15)}
 .installsteps{margin:8px 0 0;padding-left:20px;line-height:1.7}
+.restabs{display:flex;gap:6px;margin:2px 0 8px}
+.restab{flex:1;padding:10px 2px;border-radius:11px;border:1.5px solid;font-size:12.5px;font-weight:800;cursor:pointer;background:#fff;white-space:nowrap}
+.restab.cured{color:#0d7a43;background:#e3f6ec;border-color:#a9dfc2}
+.restab.partial{color:#9a6a00;background:#fff4d6;border-color:#f0d48a}
+.restab.notbetter{color:#b42318;background:#fdecea;border-color:#f3b8b2}
+.restab.noreturn{color:#5b6b76;background:#eef2f4;border-color:#c9d4da}
+.restab.on{color:#fff}
+.restab.cured.on{background:#0d7a43;border-color:#0d7a43}
+.restab.partial.on{background:#d99a06;border-color:#d99a06}
+.restab.notbetter.on{background:#b42318;border-color:#b42318}
+.restab.noreturn.on{background:#5b6b76;border-color:#5b6b76}
+.respill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px;border:1px solid}
+.respill.cured{background:#e3f6ec;color:#0d7a43;border-color:#a9dfc2}
+.respill.partial{background:#fff4d6;color:#9a6a00;border-color:#f0d48a}
+.respill.notbetter{background:#fdecea;color:#b42318;border-color:#f3b8b2}
+.respill.noreturn{background:#eef2f4;color:#5b6b76;border-color:#c9d4da}
+.fuitem{cursor:pointer}
 .paidtick{display:inline-flex;align-items:center;gap:5px;background:#e3f6ec;color:#0d7a43;border:1px solid #a9dfc2;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px}
 .paidtick svg.ic{width:15px;height:15px;stroke-width:3}
 .duepill{display:inline-flex;align-items:center;gap:5px;background:#fff3e0;color:#9a5b00;border:1px solid #f0cf9a;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px}
@@ -835,7 +852,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v35${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v37${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -1583,20 +1600,193 @@ function followUpsDue(){
     .filter(o=>o.follow_up_date&&daysTo(o.follow_up_date)<=7)
     .sort((a,b)=>a.follow_up_date<b.follow_up_date?-1:1);
 }
+/* v37 Follow-up section: naam keyword search upar, due/overdue
+   list, naam tap par purana profile card + result tab + nayi entry.
+   Search me follow-up date wala koi bhi patient milega (das din
+   baad bina parche ke aaye tab bhi). */
+function latestPerPatient(){
+  const latest={};
+  for(const o of DB.opd){
+    const k=patientKey(o);
+    const cur=latest[k];
+    if(!cur||String(o.date)>String(cur.date)||(o.date===cur.date&&String(o.created_at||"")>String(cur.created_at||"")))latest[k]=o;
+  }
+  return Object.values(latest);
+}
 function fuCard(){
   const list=followUpsDue();
-  if(!list.length)return"";
-  const due=list.filter(o=>daysTo(o.follow_up_date)<=0),soon=list.filter(o=>daysTo(o.follow_up_date)>0);
-  const item=o=>{
-    const mob=String(o.mobile||"").replace(/\D/g,"");
-    const intl=mob.length===10?"91"+mob:mob;
-    return`<div class="fuitem"><div class="top"><b>${esc(o.patient_name)}</b>${fuPill(o)}
-      ${mob?`<span class="acts"><a href="tel:${intl}">${ic("phone")}Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener">${ic("whatsapp")}WhatsApp</a></span>`:""}</div>
-      <div class="note">Follow-up: <b>${fmtD(o.follow_up_date)}</b>${mob?" · "+esc(o.mobile):""} · Last visit ${fmtD(o.date)}</div>
-      ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}${prescriptionThumb(o,true)}</div>`};
-  return`<div class="card"><h2>${ic("cal")} Follow-up due (${list.length})</h2>
-    ${due.length?`<div class="fusub">Today / overdue</div>${due.map(item).join("")}`:""}
-    ${soon.length?`<div class="fusub">Next 7 days</div>${soon.map(item).join("")}`:""}</div>`;
+  const month=today().slice(0,7);
+  const resCount={cured:0,partial:0,not_better:0,no_return:0};
+  if(isOwner())for(const o of DB.opd){const r=resultOf(o);
+    if(r&&String(r.date).startsWith(month))resCount[r.result]++}
+  return`<div class="card"><h2>${ic("cal")} Follow-up (${list.length})</h2>
+    <div class="searchbar">${ic("search")}<input id="fu_q" placeholder="Name / Mobile"></div>
+    <div id="fu_list"></div>
+    ${isOwner()?`<div class="histline"><span class="k">Result this month:</span> <span class="respill cured">Cured ${resCount.cured}</span> <span class="respill partial">Partial ${resCount.partial}</span> <span class="respill notbetter">Not better ${resCount.not_better}</span> <span class="respill noreturn">No return ${resCount.no_return}</span></div>`:""}
+  </div>`;
+}
+function fuItemHTML(o){
+  const mob=String(o.mobile||"").replace(/\D/g,"");
+  const intl=mob.length===10?"91"+mob:mob;
+  const r=resultOf(o);
+  return`<div class="fuitem" data-fu-open="${esc(o.id)}"><div class="top">
+    <b${r&&r.result==="not_better"?' style="color:#b42318"':""}>${esc(o.patient_name)}</b>${fuPill(o)} ${resultPill(o)}
+    ${mob?`<span class="acts"><a href="tel:${intl}" data-fu-call="1">${ic("phone")}Call</a><a href="https://wa.me/${intl}" target="_blank" rel="noopener" data-fu-call="1">${ic("whatsapp")}WhatsApp</a></span>`:""}</div>
+    <div class="note">Follow-up: <b>${fmtD(o.follow_up_date)}</b>${mob?" · "+esc(o.mobile):""}${o.address?" · "+esc(o.address):""}${o.age?" · "+esc(o.age)+" yrs":""} · Last visit ${fmtD(o.date)}</div>
+    ${opdCD(o)?`<div>${opdCD(o)}</div>`:""}${prescriptionThumb(o,true)}</div>`;
+}
+function bindFollowUpSection(){
+  const box=$("#fu_list");if(!box)return;
+  const paint=q=>{
+    let list;
+    if(q&&q.trim()){
+      const needle=q.trim().toLowerCase();
+      list=latestPerPatient().filter(o=>o.follow_up_date&&
+        (o.patient_name+" "+(o.mobile||"")+" "+(o.address||"")).toLowerCase().includes(needle))
+        .sort((a,b)=>a.follow_up_date<b.follow_up_date?-1:1);
+      box.innerHTML=list.length?list.map(fuItemHTML).join(""):'<p class="note">0</p>';
+    }else{
+      list=followUpsDue();
+      const due=list.filter(o=>daysTo(o.follow_up_date)<=0),soon=list.filter(o=>daysTo(o.follow_up_date)>0);
+      box.innerHTML=list.length
+        ?`${due.length?`<div class="fusub">Today / overdue</div>${due.map(fuItemHTML).join("")}`:""}
+          ${soon.length?`<div class="fusub">Next 7 days</div>${soon.map(fuItemHTML).join("")}`:""}`
+        :'<p class="note">0</p>';
+    }
+    box.querySelectorAll("[data-fu-open]").forEach(el=>el.onclick=e=>{
+      if(e.target.closest("[data-fu-call]"))return;
+      const o=DB.opd.find(x=>x.id===el.dataset.fuOpen);if(o)followUpModal(o)});
+    setTimeout(hydratePrescriptionThumbs,0);
+  };
+  paint("");
+  const q=$("#fu_q");if(q)q.oninput=e=>paint(e.target.value);
+}
+/* Follow-up entry: purana profile card upar, result ke 4 chhote
+   rang-birange tab ek row me nayi complaint box ke UPAR.
+   Cured/No return = sirf result record, nayi visit nahi, fee nahi.
+   Partial/Not better = nayi complaint + medicine khule, fee ₹30
+   phir, serial naya, visit badhe total patient nahi.
+   Mark only = phone par bataya, naam list me rahe. */
+function followUpModal(o){
+  const el=modal(`<h2>${esc(o.patient_name)}</h2>
+    <div class="histcard open">
+    ${parchaLines(o)}
+    <div class="histline"><span class="k">Last visit:</span> ${fmtD(o.date)} · <span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)} ${resultPill(o)}</div>
+    <div class="histline"><span class="k">Complaint:</span> ${esc(o.complaint||"—")}</div>
+    <div class="histline"><span class="k">Diagnosis:</span> ${esc(o.diagnosis||"—")}</div>
+    <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))).join("; ")||"—"}</div>
+    ${(o.investigations||[]).length?`<div class="histline"><span class="k">Investigations:</span> ${o.investigations.map(i=>esc(isOwner()?invText(i):i.name)).join("; ")}</div>`:""}
+    ${billDue(o)>0?`<div class="histline"><span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:""}
+    </div>
+    <label>Result *</label>
+    <div class="restabs" id="fuv_restabs">
+      <button type="button" class="restab cured" data-result="cured">Cured</button>
+      <button type="button" class="restab partial" data-result="partial">Partial</button>
+      <button type="button" class="restab notbetter" data-result="not_better">Not better</button>
+      <button type="button" class="restab noreturn" data-result="no_return">No return</button>
+    </div>
+    <label>Note</label><input id="fuv_note" placeholder="Note">
+    <div id="fuv_form" style="display:none">
+    ${feeSectionHTML("fuv")}
+    <label>Vitals</label>
+    <div class="grid2"><div><label>BP</label><input id="fuv_bp" placeholder="120/80"></div>
+    <div><label>Pulse</label><input id="fuv_pulse" placeholder="72"></div>
+    <div><label>Temperature</label><input id="fuv_temp" placeholder="98.6 F"></div>
+    <div><label>SpO2</label><input id="fuv_spo2" placeholder="98%"></div></div>
+    <label>Weight</label><input id="fuv_weight" placeholder="60 kg" value="${esc(o.weight||"")}">
+    ${isOwner()?`<label>Complaint</label><textarea id="fuv_complaint" class="bigtext" rows="4" placeholder="Complaint"></textarea>
+    <label>Diagnosis</label><textarea id="fuv_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis"></textarea>
+    <div class="fuchips"><button type="button" class="chip" id="fuv_nomed">No medicine needed</button></div>
+    <div id="fuv_medsection">
+    <label>Medicines given</label><div id="fuv_rows"></div>
+    <button class="btn sec" id="fuv_add" type="button">+ Add medicine</button>
+    <label>Investigations</label><div id="fuv_invrows"></div>
+    <button class="btn sec" id="fuv_invadd" type="button">+ Add investigation</button>
+    ${billingToggleHTML("fuv_billmode")}
+    ${billingSectionHTML("fuv",false)}
+    </div>
+    ${followUpHTML("fuv")}`:""}
+    </div>
+    <button class="btn" id="fuv_save">Save</button>
+    <button class="btn sec" id="fuv_markonly" style="display:none">Mark only</button>
+    <button class="btn sec" id="fuv_cancel">Cancel</button>`);
+  let result="",noMed=false;
+  const feeSel=bindFeeSection("fuv");
+  let rowsEl=null,invRowsEl=null,bill=null,fuvFu=null;
+  if(isOwner()){
+    rowsEl=el.querySelector("#fuv_rows");buildOpdMedRow(rowsEl);
+    invRowsEl=el.querySelector("#fuv_invrows");buildInvRow(invRowsEl);
+    el.querySelector("#fuv_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
+    el.querySelector("#fuv_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
+    el.querySelectorAll(".bigtext").forEach(t=>{t.addEventListener("input",()=>autoGrow(t));autoGrow(t)});
+    bindBillingToggle("fuv_billmode");
+    bill=bindBillingSection(el,"fuv",rowsEl,invRowsEl,()=>0);
+    el.querySelectorAll("[data-billmode]").forEach(c=>c.addEventListener("click",()=>setTimeout(bill.refresh,0)));
+    fuvFu=bindFollowUp(el,"fuv",()=>today(),"",false);
+    el.querySelector("#fuv_nomed").onclick=e=>{
+      noMed=!noMed;
+      e.currentTarget.classList.toggle("on",noMed);
+      el.querySelector("#fuv_medsection").style.display=noMed?"none":"";
+    };
+  }
+  const paintTabs=()=>{
+    el.querySelectorAll("[data-result]").forEach(b=>b.classList.toggle("on",b.dataset.result===result));
+    const visit=result==="partial"||result==="not_better";
+    el.querySelector("#fuv_form").style.display=visit?"":"none";
+    el.querySelector("#fuv_markonly").style.display=visit?"":"none";
+    el.querySelector("#fuv_save").textContent=visit?"Send":"Save";
+  };
+  el.querySelectorAll("[data-result]").forEach(b=>b.onclick=()=>{result=b.dataset.result;paintTabs()});
+  paintTabs();
+  el.querySelector("#fuv_cancel").onclick=()=>{el.remove();captureBaseline()};
+  const markOnly=async(btn)=>{
+    if(!result)return toast("Select result");
+    btn.disabled=true;btn.textContent="Saving…";
+    try{
+      await doMarkResult(o,result,el.querySelector("#fuv_note").value.trim(),false);
+      await audit("result",`${o.patient_name} result ${RESULT_LABEL[result]}`);
+      await refreshData();el.remove();
+      toast(`${o.patient_name} · ${RESULT_LABEL[result]}`);render();
+    }catch(e){btn.disabled=false;btn.textContent="Mark only";toast("Could not save: "+e.message)}
+  };
+  el.querySelector("#fuv_markonly").onclick=e=>markOnly(e.currentTarget);
+  el.querySelector("#fuv_save").onclick=async e=>{
+    const btn=e.currentTarget;
+    if(!result)return toast("Select result");
+    if(result==="cured"||result==="no_return")return markOnly(btn);
+    /* Partial / Not better: nayi visit entry */
+    if(isOwner()&&fuvFu.error())return toast(fuvFu.error());
+    const pickedR=isOwner()&&!noMed?readOpdMedRows(rowsEl):{picked:[]};
+    if(pickedR.error)return toast(pickedR.error);
+    const invR=isOwner()&&!noMed?readInvRows(invRowsEl):{picked:[]};
+    if(invR.error)return toast(invR.error);
+    if(isOwner()&&!noMed&&bill.error())return toast(bill.error());
+    btn.disabled=true;btn.textContent="Sending…";
+    try{
+      const fee=feeSel();
+      const row={patient_name:o.patient_name,mobile:o.mobile||"",address:o.address||"",
+        age:o.age??null,sex:o.sex||"",bp:el.querySelector("#fuv_bp").value.trim(),
+        pulse:el.querySelector("#fuv_pulse").value.trim(),temp:el.querySelector("#fuv_temp").value.trim(),
+        spo2:el.querySelector("#fuv_spo2").value.trim(),weight:el.querySelector("#fuv_weight").value.trim(),
+        date:today()};
+      const intake=await doIntake(row,fee.paid,fee.mode);
+      let note="";
+      if(isOwner()){
+        const manual=!noMed&&billingMode()==="manual";
+        const r=await doFinalize(intake.opd.id,pickedR.picked,
+          el.querySelector("#fuv_complaint").value.trim(),
+          el.querySelector("#fuv_diagnosis").value.trim(),
+          {date:fuvFu.date(),noFollowup:fuvFu.noFollowup()},invR.picked,
+          {billingMode:manual?"manual":"app",amountReceived:0,
+           manualTotal:noMed?0:(bill.billing()||0),discountPercent:noMed?0:bill.discount(),paymentMode:"cash"});
+        note=` · Final ₹${r.final_amount??finalAmount(r.opd)} · Bakaya ₹${billDue(r.opd)}`;
+      }
+      await doMarkResult(o,result,el.querySelector("#fuv_note").value.trim(),true);
+      await audit("result",`${o.patient_name} result ${RESULT_LABEL[result]} · follow-up visit serial ${intake.opd.serial_no}`);
+      await refreshData();el.remove();
+      toast(`Sent · Serial ${intake.opd.serial_no}${note}`);render();
+    }catch(err){btn.disabled=false;btn.textContent="Send";toast("Could not send: "+err.message)}
+  };
 }
 /* Even if the new columns (complaint/diagnosis/follow_up_date/
    prescription_photo) are missing in the database the entry must save —
@@ -1848,10 +2038,11 @@ function editOPDEntry(id){
     <div><label>Received amount (₹)</label><input id="e_received" type="number" step="any" min="0" value="${esc(o.amount_paid||0)}"></div></div>
     ${billed?`<label>Discount</label><div class="fuchips" id="e_discount">
     ${[0,10,15,20].map(x=>`<button type="button" class="chip ${x===disc0?"on":""}" data-discount="${x}">${x}%</button>`).join("")}</div>`:""}
+    <div id="e_bill_summary" class="histline"></div>
     <div class="grid2"><div></div>
     <div><label>Date</label><input id="e_date" type="date" value="${esc(o.date||today())}" max="${today()}"></div></div>
     ${followUpHTML("e")}
-    <button class="btn" id="e_save">Save changes</button>
+    <button class="btn" id="e_save">${billed||manualEntry?"Save & Send":"Save changes"}</button>
     <button class="btn sec" id="e_cancel">Cancel</button>`);
   const rowsEl=el.querySelector("#e_rows");
   const items=(o.items||[]).filter(i=>i.medicine_id);
@@ -1865,9 +2056,47 @@ function editOPDEntry(id){
   el.querySelector("#e_add").onclick=()=>{const r=buildOpdMedRow(rowsEl);r.querySelector(".o_medq").focus()};
   el.querySelector("#e_invadd").onclick=()=>{const r=buildInvRow(invRowsEl);r.querySelector(".i_name").focus()};
   let discPct=disc0;
+  /* v37 edit form me initial stage wali poori details live:
+     medicine total, investigation total, total bill, discount,
+     final, received, bakaya. Medicine total FEFO price se
+     (purani quantity wapas mili hui maan kar). */
+  const paintEditSummary=()=>{
+    const box=el.querySelector("#e_bill_summary");if(!box)return;
+    const recv=num(el.querySelector("#e_received").value);
+    if(manualEntry){
+      const fin=num(el.querySelector("#e_amt").value);
+      box.innerHTML=`<span class="k">Final amount:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${recv} · <span class="k">Bakaya:</span> <b>₹${Math.max(0,Math.round((fin-recv)*100)/100)}</b>`;
+      return;
+    }
+    if(!billed){box.innerHTML="";return}
+    const back={};
+    for(const i of o.items||[])for(const a of i.allocations||[])
+      if(a.batch_id)back[a.batch_id]=(back[a.batch_id]||0)+num(a.qty);
+    const used={};let medTotal=0,priceMissing=0;
+    const {picked}=readOpdMedRows(rowsEl);
+    for(const pk of picked){let left=pk.qty;
+      for(const b of batchesOf(pk.mid)){
+        if(left<=0)break;if(daysTo(b.expiry_date)<0)continue;
+        const avail=num(b.qty_remaining)+(back[b.id]||0)-(used[b.id]||0);
+        if(avail<=0)continue;
+        const take=Math.min(avail,left);left-=take;used[b.id]=(used[b.id]||0)+take;
+        if(b.selling_price===null||b.selling_price===undefined)priceMissing++;
+        medTotal=Math.round((medTotal+take*num(b.selling_price))*100)/100}}
+    const invR=readInvRows(invRowsEl);
+    const invTotal=invR.picked?Math.round(invR.picked.reduce((x,i)=>x+num(i.price),0)*100)/100:0;
+    const total=Math.round((medTotal+invTotal)*100)/100;
+    const discAmt=Math.round(total*discPct)/100;
+    const fin=Math.round((total-discAmt)*100)/100;
+    box.innerHTML=`<span class="k">Medicine total:</span> ₹${medTotal}${priceMissing?` <b style="color:var(--red)">(Price missing: ${priceMissing})</b>`:""} · <span class="k">Investigation total:</span> ₹${invTotal} · <span class="k">Total bill:</span> <b>₹${total}</b>${discPct?` · <span class="k">Discount:</span> ${discPct}% (−₹${discAmt})`:""} · <span class="k">Final amount:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${recv} · <span class="k">Bakaya:</span> <b>₹${Math.max(0,Math.round((fin-recv)*100)/100)}</b>${recv>fin?` <b style="color:var(--red)">Received > Final</b>`:""}`;
+  };
+  el.addEventListener("input",paintEditSummary);
+  el.addEventListener("change",paintEditSummary);
+  el.addEventListener("click",()=>setTimeout(paintEditSummary,60));
   el.querySelectorAll("#e_discount .chip").forEach(c=>c.onclick=()=>{
     discPct=num(c.dataset.discount);
-    el.querySelectorAll("#e_discount .chip").forEach(x=>x.classList.toggle("on",x===c))});
+    el.querySelectorAll("#e_discount .chip").forEach(x=>x.classList.toggle("on",x===c));
+    paintEditSummary()});
+  paintEditSummary();
   /* Bill ban chuka hai to follow-up faisla pehle ho chuka (date nahi
      matlab No follow-up); waiting entry me owner ko ab chunna padega. */
   const eFu=bindFollowUp(el,"e",o.date||today(),o.follow_up_date||"",
@@ -1885,6 +2114,64 @@ function editOPDEntry(id){
     if(invR.error)return toast(invR.error);
     const newInvs=manualEntry?invR.picked.map(i=>({name:i.name,price:null})):invR.picked;
     const saveBtn=el.querySelector("#e_save");saveBtn.disabled=true;saveBtn.textContent="Saving…";
+    /* v36 bheja hua bill: edit karke dobara Send. Server purani
+       quantity same batches me wapas karke nayi FEFO kaat-ta hai;
+       employee ke paas sirf updated bill dikhta hai. Received naye
+       final se zyada ho to server rok deta hai — Received amount
+       yahi correct karke dobara Save & Send dabao. */
+    if((billed||manualEntry)&&!DEMO){
+      try{
+        const r=await api("edit_resend_bill",{opd_id:o.id,
+          items:picked.map(x=>({medicine_id:x.mid,qty:x.qty,dose:x.dose||"",days:x.days||0})),
+          investigations:newInvs,
+          complaint:el.querySelector("#e_complaint").value.trim(),
+          diagnosis:el.querySelector("#e_diagnosis").value.trim(),
+          follow_up_date:eFu.date()||"",no_followup:eFu.noFollowup(),
+          discount_percent:manualEntry?0:discPct,
+          manual_total:manualEntry?amt:0,
+          amount_paid:num(el.querySelector("#e_received").value),
+          details:{patient_name:name,mobile:el.querySelector("#e_mobile").value.trim(),
+            address:el.querySelector("#e_address").value.trim(),
+            age:el.querySelector("#e_age").value===""?null:num(el.querySelector("#e_age").value),
+            sex:el.querySelector("#e_sex").value,bp:el.querySelector("#e_bp").value.trim(),
+            pulse:el.querySelector("#e_pulse").value.trim(),temp:el.querySelector("#e_temp").value.trim(),
+            spo2:el.querySelector("#e_spo2").value.trim(),weight:el.querySelector("#e_weight").value.trim(),
+            date}});
+        await audit("bill-resend",`${name} bill edit karke dobara bheja · Final ₹${r.final_amount} · Bakaya ₹${r.due}`);
+        try{await refreshData()}catch(_){}
+        el.remove();
+        toast(`Sent · Final ₹${r.final_amount} · Bakaya ₹${r.due}`+(r.price_missing?` · Price missing: ${r.price_missing}`:""));
+        render();
+      }catch(e){
+        saveBtn.disabled=false;saveBtn.textContent="Save & Send";
+        toast(e.message);
+      }
+      return;
+    }
+    /* Demo mirror: received naye final se zyada ho to kuch badle
+       bina roko (purani quantity wapas aane par FEFO price). */
+    if(billed||manualEntry){
+      const back={};
+      for(const i of o.items||[])for(const a of i.allocations||[])
+        if(a.batch_id)back[a.batch_id]=(back[a.batch_id]||0)+num(a.qty);
+      const used={};let medPv=0;
+      if(!manualEntry)for(const pk of picked){let left=pk.qty;
+        for(const b of batchesOf(pk.mid)){
+          if(left<=0)break;if(daysTo(b.expiry_date)<0)continue;
+          const avail=num(b.qty_remaining)+(back[b.id]||0)-(used[b.id]||0);
+          if(avail<=0)continue;
+          const take=Math.min(avail,left);left-=take;used[b.id]=(used[b.id]||0)+take;
+          medPv=Math.round((medPv+take*num(b.selling_price))*100)/100}}
+      const invPv=newInvs.reduce((x,i)=>x+num(i.price),0);
+      const billingPv=manualEntry?amt:Math.round((medPv+invPv)*100)/100;
+      const finalPv=manualEntry?billingPv
+        :Math.round((billingPv-Math.round(billingPv*discPct)/100)*100)/100;
+      const recv=num(el.querySelector("#e_received").value);
+      if(recv>finalPv){
+        saveBtn.disabled=false;saveBtn.textContent="Save & Send";
+        return toast(`Received ₹${recv} is more than new final ₹${finalPv}. Correct received amount first.`);
+      }
+    }
     try{
       await reverseOPDStock(o);
       const newItems=[],short=[];let medTotal=0;
@@ -1931,7 +2218,7 @@ function editOPDEntry(id){
       toast(short.length?`Saved · Short: ${short.join(", ")}`:"Saved");
       render();
     }catch(e){
-      saveBtn.disabled=false;saveBtn.textContent="Save changes";
+      saveBtn.disabled=false;saveBtn.textContent=(billed||manualEntry)?"Save & Send":"Save changes";
       toast("Could not save: "+e.message);
     }
   };
@@ -1956,6 +2243,37 @@ const isWaiting=o=>o.status!=="manual"&&(
   (o.created_by==="employee"&&num(o.bill_total)===num(o.fee)&&num(o.amount_paid)<num(o.fee)&&
    !(o.items||[]).length&&!(o.investigations||[]).length&&!o.complaint&&!o.diagnosis));
 const statusOf=o=>o.status==="manual"?"manual":isWaiting(o)?"waiting":billStatus(o);
+/* v37 result: Cured/Partial/Not better/No return. Column ho to
+   o.result, na ho to audit fallback (server mark_result). */
+const RESULT_LABEL={cured:"Cured",partial:"Partial",not_better:"Not better",no_return:"No return"};
+const RESULT_CLASS={cured:"cured",partial:"partial",not_better:"notbetter",no_return:"noreturn"};
+function resultOf(o){
+  if(o.result&&RESULT_LABEL[o.result])return{result:o.result,date:o.result_date||"",note:o.result_note||""};
+  let found=null;
+  for(const a of DB.audit||[]){
+    if(a.action!=="result")continue;
+    let d={};try{d=JSON.parse(a.detail||"{}")}catch(e){}
+    if(String(d.opd_id)===String(o.id)&&RESULT_LABEL[d.result])
+      found={result:d.result,date:d.date||String(a.at||a.created_at||"").slice(0,10),note:d.note||""};
+  }
+  return found;
+}
+const resultPill=o=>{const r=resultOf(o);return r?
+  `<span class="respill ${RESULT_CLASS[r.result]}">${RESULT_LABEL[r.result]}${r.date?" · "+fmtD(r.date):""}</span>`:""};
+/* Employee ne final Save/approve kiya to owner ko parche par Approved */
+const approvedByEmployee=o=>DB.payments.some(x=>x.opd_id===o.id&&x.kind==="medicine"&&x.received_by==="employee");
+const approvedPill=o=>isOwner()&&approvedByEmployee(o)?
+  `<span class="paidtick">${ic("check")} Approved</span>`:"";
+async function doMarkResult(o,result,note="",clearFollowUp=false){
+  if(DEMO){
+    o.result=result;o.result_date=today();o.result_note=note;
+    if(clearFollowUp||result==="cured"||result==="no_return")o.follow_up_date=null;
+    DB.audit.push({id:uid(),action:"result",by:ROLE,at:new Date().toISOString(),
+      detail:JSON.stringify({opd_id:o.id,result,date:today(),note})});
+    saveDemo();return{ok:true};
+  }
+  return api("mark_result",{opd_id:o.id,result,note,clear_followup:clearFollowUp});
+}
 function paidTick(o){
   const st=statusOf(o);
   if(st==="manual"){
@@ -1994,12 +2312,9 @@ function parchaLines(o){
    Employee gets count + last visit date from the server only. */
 const normMobile=v=>{const d=String(v||"").replace(/\D/g,"");const l=d.length>10?d.slice(-10):d;return l.length===10?l:""};
 const patientKey=o=>normMobile(o.mobile)?"m:"+normMobile(o.mobile):"n:"+String(o.patient_name||"").trim().toLowerCase();
-function patientId(o){
-  if(o.patient_id)return o.patient_id;
-  const k=patientKey(o);let h=0;
-  for(let i=0;i<k.length;i++)h=(Math.imul(h,31)+k.charCodeAt(i))>>>0;
-  return "P-"+String(100000+(h%900000));
-}
+/* v37: Patient ID screen se hat gayi (patient parcha nahi lata,
+   ID kisi ko yaad nahi). Pehchan naam + poora mobile + pata + umar.
+   patientKey sirf andar grouping ke liye hai, dikhta nahi. */
 const ordinal=n=>n+((n%100>=11&&n%100<=13)?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"));
 function localVisitInfo(mobile,excludeId=""){
   const m=normMobile(mobile);
@@ -2455,7 +2770,7 @@ function paymentModal(o){
     <div id="pay_bakaya" class="histline"></div>
     ${followUpHTML("pay")}
     <label>Fee mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
-    <button class="btn" id="pay_save">${ic("check")} Save final</button>
+    <button class="btn" id="pay_save">${ic("check")} ${isOwner()?"Approve received":"Save final"}</button>
     <button class="btn sec" id="pay_cancel">Cancel</button>`);
   const paySplit=()=>{const cash=Math.max(0,num(el.querySelector("#pay_cash").value)),
     upi=Math.max(0,num(el.querySelector("#pay_upi").value));
@@ -2492,7 +2807,7 @@ function paymentModal(o){
       await refreshData();el.remove();
       toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid");
       render();
-    }catch(e){btn.disabled=false;btn.textContent="Save final";toast("Could not save: "+e.message)}
+    }catch(e){btn.disabled=false;btn.textContent=isOwner()?"Approve received":"Save final";toast("Could not save: "+e.message)}
   };
 }
 function feeSectionHTML(pfx){
@@ -2816,7 +3131,7 @@ function vOPD(){
     <div id="o_opd_list"></div></div>
   <div class="card"><h2 class="sectiontoggle" id="history_toggle" role="button" aria-expanded="false"><span>${ic("search")} Patient history</span><span class="histchev" id="history_chev">▸</span></h2>
     <div id="history_body" style="display:none">
-    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile / Patient ID"></div>
+    <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile"></div>
     <div id="o_list"></div></div></div>
   ${isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2>
     <button class="btn sec small" id="bills_open" type="button">Open bills</button>
@@ -2858,6 +3173,7 @@ function vOPD(){
   $$("[data-queue-open]").forEach(b=>b.onclick=()=>{
     const o=DB.opd.find(x=>x.id===b.dataset.queueOpen);if(o)finalizeModal(o)});
   bindCollectButtons();
+  bindFollowUpSection();
   if($("#bills_open"))$("#bills_open").onclick=()=>{
     const b=$("#bills_body"),open=b.style.display==="none";
     b.style.display=open?"":"none";$("#bills_open").textContent=open?"Hide bills":"Open bills"};
@@ -2935,8 +3251,8 @@ function vOPD(){
     const locked=!isOwner()&&(num(o.amount_paid)>0||pays.length>0);
     const cst=locked?changeStatus(o.id):"";
     return`<div class="visitsec">
-    <div class="top"><div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${patientId(o)} · ${fmtD(o.date)}</span></div>
-    <div>${paidTick(o)}</div></div>
+    <div class="top"><div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${fmtD(o.date)}</span></div>
+    <div>${approvedPill(o)} ${paidTick(o)} ${resultPill(o)}</div></div>
     ${parchaLines(o)}
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Complaint:</span> ${esc(o.complaint||"—")}</div>
@@ -2947,10 +3263,11 @@ function vOPD(){
     ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
     ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`${x.kind==="fee"?"Fee ":"Medicine "}₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
     ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
+    ${resultOf(o)?`<div class="histline"><span class="k">Result:</span> ${resultPill(o)}${resultOf(o).note?" · "+esc(resultOf(o).note):""}</div>`:""}
     <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
     ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
     <div class="rowbtns">
-    ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">Open · ₹${billDue(o)}</button>`:""}
+    ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">${isOwner()?"Approve received":"Open"} · ₹${billDue(o)}</button>`:""}
     ${isOwner()?`<button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
     <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button>`:""}
     ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Notified"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
@@ -2969,7 +3286,7 @@ function vOPD(){
       rows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.created_at||"").localeCompare(String(b.created_at||"")));
       return rows});
     if(q){const needle=q.trim().toLowerCase();
-      list=list.filter(rows=>rows.some(o=>(o.patient_name+" "+(o.mobile||"")+" "+patientId(o)+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(needle)))}
+      list=list.filter(rows=>rows.some(o=>(o.patient_name+" "+(o.mobile||"")+" "+(o.address||"")+" "+(o.complaint||"")+" "+(o.diagnosis||"")).toLowerCase().includes(needle)))}
     list.sort((a,b)=>String(b[b.length-1].date).localeCompare(String(a[a.length-1].date)));
     return list.slice(0,30);
   };
@@ -2978,8 +3295,8 @@ function vOPD(){
     const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
     const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
     return`<div class="top">
-      <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
-      <div>${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
+      <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">${last.mobile?" · "+esc(last.mobile):""}${last.address?" · "+esc(last.address):""}${last.age?" · "+esc(last.age)+" yrs":""}</span></div>
+      <div>${approvedPill(last)} ${resultPill(last)} ${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
       <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
   };
   /* OPD list: sirf headers, detailed card yahan nahi. */
@@ -3069,8 +3386,8 @@ function vOPD(){
         catch(e){photoNote=" — photo could not be uploaded"}
       }
       await audit(withBill?(billingMode()==="manual"?"opd-manual":"opd"):"opd-intake",
-        withBill?`${row.patient_name} ${patientId(o)} serial ${o.serial_no} billing ₹${r.billing_amount??bill.billing()} discount ${bill.discount()}% final ₹${r.final_amount??finalAmount(r.opd)} bakaya ₹${billDue(r.opd)}`
-        :`${row.patient_name} ${patientId(o)} serial ${o.serial_no} sent`);
+        withBill?`${row.patient_name} serial ${o.serial_no} billing ₹${r.billing_amount??bill.billing()} discount ${bill.discount()}% final ₹${r.final_amount??finalAmount(r.opd)} bakaya ₹${billDue(r.opd)}`
+        :`${row.patient_name} serial ${o.serial_no} sent`);
       await refreshData();clearDraft("opd");
       toast(withBill?`Sent · Serial ${o.serial_no} · Final ₹${r.final_amount??finalAmount(r.opd)} · Bakaya ₹${billDue(r.opd)}`+(r.price_missing?` · Price missing: ${r.price_missing}`:"")+photoNote
         :`Sent · Serial ${o.serial_no}`+(intake.visit_count?` · ${ordinal(intake.visit_no||intake.visit_count)} visit`:"")+photoNote);
