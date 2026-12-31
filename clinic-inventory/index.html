@@ -229,7 +229,7 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .pcsummary .line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
 .pcsummary .line:last-child{border-bottom:0}
 
-/* ===== 3D cosmetic layer (v31): pastel glass, raised cards, colour-coded icons =====
+/* ===== 3D cosmetic layer (v32): pastel glass, raised cards, colour-coded icons =====
    Visual only — layout, labels and workflow unchanged. Colour = meaning:
    fees teal, medicine purple, attention/bakaya orange, expired red, paid green. */
 :root{--navy:#173a5e;--navy2:#24507e;--teal:#0e8a94;--teal2:#0b5e6b;--ink:#1b2f42;--mut:#5a6f82;--line:#e2eaf2;--radius:22px;
@@ -834,7 +834,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v31${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v32${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -2117,7 +2117,7 @@ async function doIntake(row,feePaid,mode){
     status:"waiting",items:[],complaint:"",diagnosis:"",created_by:ROLE,created_at:new Date().toISOString()};
   DB.opd.push(rec);
   if(feePaid&&fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:fee,mode,kind:"fee",received_by:ROLE,
-    payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
+    payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()});
   saveDemo();return{ok:true,opd:rec,...localVisitInfo(rec.mobile,rec.id)};
 }
 async function doFinalize(opdId,picked,complaint,diagnosis,followUp,investigations=[],opts={}){
@@ -2215,7 +2215,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
   }
   rec.items=items;
   if(rec.fee_paid&&rec.fee>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:rec.fee,mode:opts.paymentMode||"cash",kind:"fee",
-    received_by:ROLE,payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
+    received_by:ROLE,payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()});
   const received=Math.max(0,num(opts.amountReceived));
   if(appBilling){
     const invTotal=Math.round(investigations.reduce((x,i)=>x+num(i.price),0)*100)/100;
@@ -2234,7 +2234,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     rec.amount_paid=paidNow;rec.amount=paidNow;
     rec.payment_mode=paidNow>0?(opts.paymentMode||"cash"):"";
     if(paidNow>0)DB.payments.push({id:uid(),opd_id:rec.id,amount:paidNow,mode:rec.payment_mode,kind:"medicine",
-      received_by:ROLE,payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()});
+      received_by:ROLE,payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()});
     rec.status=billStatus(rec);saveDemo();
     return{ok:true,manual:false,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
   }
@@ -2248,7 +2248,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     rec.amount_paid=received;rec.amount=total;
     if(received>0){rec.payment_mode=opts.paymentMode||"cash";
       DB.payments.push({id:uid(),opd_id:rec.id,amount:received,mode:rec.payment_mode,kind:"medicine",received_by:ROLE,
-        payment_date:today(),bill_date:date,is_bakaya:today()>date,created_at:new Date().toISOString()})}}
+        payment_date:date,bill_date:date,is_bakaya:false,created_at:new Date().toISOString()})}}
   saveDemo();
   return{ok:true,manual:true,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:0,inv_total:0,price_missing:0};
 }
