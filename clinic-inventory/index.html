@@ -229,7 +229,7 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .pcsummary .line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
 .pcsummary .line:last-child{border-bottom:0}
 
-/* ===== 3D cosmetic layer (v32): pastel glass, raised cards, colour-coded icons =====
+/* ===== 3D cosmetic layer (v33): pastel glass, raised cards, colour-coded icons =====
    Visual only — layout, labels and workflow unchanged. Colour = meaning:
    fees teal, medicine purple, attention/bakaya orange, expired red, paid green. */
 :root{--navy:#173a5e;--navy2:#24507e;--teal:#0e8a94;--teal2:#0b5e6b;--ink:#1b2f42;--mut:#5a6f82;--line:#e2eaf2;--radius:22px;
@@ -834,7 +834,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v32${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v33${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -1934,7 +1934,7 @@ function paidTick(o){
   if(st==="billed")return isOwner()
     ?`<span class="duepill">Due ₹${billDue(o)}</span>`
     :`<span class="duepill">Balance ₹${billDue(o)}</span>`;
-  return o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`;
+  return `<span class="duepill">Waiting</span> ${o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`}`;
 }
 function vitalsText(o){
   const bits=[];
@@ -2402,7 +2402,7 @@ function intakeFieldsHTML(){
     <div><label>Temperature</label><input id="o_temp" placeholder="98.6 F"></div>
     <div><label>SpO2</label><input id="o_spo2" placeholder="98%"></div></div>
     <label>Weight</label><input id="o_weight" placeholder="60 kg">
-    <label>Date</label><input id="o_date" type="date" value="${today()}" max="${today()}">
+    <label>Date</label><input id="o_date" type="date" value="${today()}" disabled readonly>
     ${feeSectionHTML("o")}`;
 }
 function readIntake(){
@@ -2410,7 +2410,7 @@ function readIntake(){
     address:$("#o_address").value.trim(),age:$("#o_age").value===""?null:num($("#o_age").value),
     sex:$("#o_sex").value,bp:$("#o_bp").value.trim(),pulse:$("#o_pulse").value.trim(),
     temp:$("#o_temp").value.trim(),spo2:$("#o_spo2").value.trim(),weight:$("#o_weight").value.trim(),
-    date:$("#o_date").value||today()};
+    date:today()}; /* v33 date lock: hamesha aaj */
 }
 function directFieldsHTML(){
   /* Old way: name, mobile, complaint, diagnosis, medicines, amount,
@@ -2418,7 +2418,7 @@ function directFieldsHTML(){
   return`<label>Patient name *</label><input id="d_name">
     <label>Mobile number</label><input id="d_mobile" type="tel" inputmode="numeric" maxlength="10">
     <div id="d_hist" class="note" style="margin-top:6px"></div>
-    <label>Date</label><input id="d_date" type="date" value="${today()}" max="${today()}">
+    <label>Date</label><input id="d_date" type="date" value="${today()}" disabled readonly>
     <label>Complaint</label><textarea id="d_complaint" class="bigtext" rows="4" placeholder="Complaint"></textarea>
     <label>Diagnosis</label><textarea id="d_diagnosis" class="bigtext" rows="4" placeholder="Diagnosis"></textarea>
     <label>Medicines given</label><div id="d_rows"></div>
@@ -2610,7 +2610,7 @@ function bindDirectEntry(){
     if(isOwner()){const r=readInvRows(invRowsEl);if(r.error)return toast(r.error);invPicked=r.picked}
     const btn=$("#d_save");btn.disabled=true;btn.textContent="Saving…";
     try{
-      const row={patient_name:name,mobile:$("#d_mobile").value.trim(),date:$("#d_date").value||today()};
+      const row={patient_name:name,mobile:$("#d_mobile").value.trim(),date:today()}; /* v33 date lock */
       const manual=billingMode()==="manual";
       const paidAmt=bill.received();
       const manualTotal=bill.billing()||0;
@@ -2637,8 +2637,9 @@ function bindDirectEntry(){
 
 function vOPD(){
   const t=today(),month=t.slice(0,7);
-  const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)===t)
-    .sort((a,b)=>num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
+  /* v33: waiting purani date ki bhi dikhe (backdated parcha), future nahi */
+  const waiting=DB.opd.filter(o=>isWaiting(o)&&String(o.date||"").slice(0,10)<=t)
+    .sort((a,b)=>String(a.date).localeCompare(String(b.date))||num(a.serial_no)-num(b.serial_no)||String(a.created_at).localeCompare(String(b.created_at)));
   /* v25: alag OPD list section me sirf patient headers. Neeche
      Patient history band; tap karne par hi detailed full cards.
      Bakaya header me. Bills hidden
@@ -2864,7 +2865,7 @@ function vOPD(){
     const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
     return`<div class="top">
       <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">· ${patientId(last)}${last.mobile?" · "+esc(last.mobile):""}</span></div>
-      <div>${bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
+      <div>${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
       <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
   };
   /* OPD list: sirf headers, detailed card yahan nahi. */
