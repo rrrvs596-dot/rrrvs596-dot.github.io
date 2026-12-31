@@ -221,6 +221,15 @@ textarea.bigtext:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3p
 .respill.partial{background:#fff4d6;color:#9a6a00;border-color:#f0d48a}
 .respill.notbetter{background:#fdecea;color:#b42318;border-color:#f3b8b2}
 .respill.noreturn{background:#eef2f4;color:#5b6b76;border-color:#c9d4da}
+.resdot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;border:2px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.14),0 2px 5px rgba(0,0,0,.18)}
+.resdot.cured{background:#12a150}.resdot.partial{background:#f2b705}.resdot.notbetter{background:#d92d20}.resdot.noreturn{background:#8a9aa5}
+.rescard summary{cursor:pointer;list-style:none;font-weight:800;font-size:17px;display:flex;align-items:center;gap:8px}
+.rescard summary::-webkit-details-marker{display:none}
+.rescircles{display:flex;justify-content:space-around;gap:8px;padding:14px 2px 4px}
+.rescircle{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:56px}
+.rescircle .gola{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 9px rgba(0,0,0,.22),inset 0 -6px 10px rgba(0,0,0,.16),inset 0 5px 8px rgba(255,255,255,.35)}
+.rescircle .gola.cured{background:#12a150}.rescircle .gola.partial{background:#f2b705}.rescircle .gola.notbetter{background:#d92d20}.rescircle .gola.noreturn{background:#8a9aa5}
+.rescircle .num{font-size:19px;font-weight:900;line-height:1}
 .fuitem{cursor:pointer}
 .paidtick{display:inline-flex;align-items:center;gap:5px;background:#e3f6ec;color:#0d7a43;border:1px solid #a9dfc2;border-radius:99px;padding:3px 10px;font-weight:800;font-size:12.5px}
 .paidtick svg.ic{width:15px;height:15px;stroke-width:3}
@@ -852,7 +861,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v37${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v38${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -1615,15 +1624,25 @@ function latestPerPatient(){
 }
 function fuCard(){
   const list=followUpsDue();
-  const month=today().slice(0,7);
-  const resCount={cured:0,partial:0,not_better:0,no_return:0};
-  if(isOwner())for(const o of DB.opd){const r=resultOf(o);
-    if(r&&String(r.date).startsWith(month))resCount[r.result]++}
   return`<div class="card"><h2>${ic("cal")} Follow-up (${list.length})</h2>
     <div class="searchbar">${ic("search")}<input id="fu_q" placeholder="Name / Mobile"></div>
     <div id="fu_list"></div>
-    ${isOwner()?`<div class="histline"><span class="k">Result this month:</span> <span class="respill cured">Cured ${resCount.cured}</span> <span class="respill partial">Partial ${resCount.partial}</span> <span class="respill notbetter">Not better ${resCount.not_better}</span> <span class="respill noreturn">No return ${resCount.no_return}</span></div>`:""}
   </div>`;
+}
+/* v38: mahine ka result hisaab OPD list me Patient history ke
+   neeche band section me, sirf owner ko. Chaar rang-birange gole
+   ek row me, har gole ke neeche sirf number — label nahi, rang
+   se pehchan. */
+function resultMonthCard(){
+  if(!isOwner())return"";
+  const month=today().slice(0,7);
+  const c={cured:0,partial:0,not_better:0,no_return:0};
+  for(const o of DB.opd){const r=resultOf(o);
+    if(r&&String(r.date).startsWith(month))c[r.result]++}
+  const gola=(cls,n,label)=>`<div class="rescircle" title="${label}" aria-label="${label} ${n}"><span class="gola ${cls}"></span><span class="num">${n}</span></div>`;
+  return`<details class="card rescard"><summary>${ic("usage")} Result</summary>
+    <div class="rescircles">${gola("cured",c.cured,"Cured")}${gola("partial",c.partial,"Partial")}${gola("notbetter",c.not_better,"Not better")}${gola("noreturn",c.no_return,"No return")}</div>
+  </details>`;
 }
 function fuItemHTML(o){
   const mob=String(o.mobile||"").replace(/\D/g,"");
@@ -2259,7 +2278,7 @@ function resultOf(o){
   return found;
 }
 const resultPill=o=>{const r=resultOf(o);return r?
-  `<span class="respill ${RESULT_CLASS[r.result]}">${RESULT_LABEL[r.result]}${r.date?" · "+fmtD(r.date):""}</span>`:""};
+  `<span title="${RESULT_LABEL[r.result]}" aria-label="${RESULT_LABEL[r.result]}"><span class="resdot ${RESULT_CLASS[r.result]}"></span>${r.date?' <span class="note">'+fmtD(r.date)+"</span>":""}</span>`:""};
 /* Employee ne final Save/approve kiya to owner ko parche par Approved */
 const approvedByEmployee=o=>DB.payments.some(x=>x.opd_id===o.id&&x.kind==="medicine"&&x.received_by==="employee");
 const approvedPill=o=>isOwner()&&approvedByEmployee(o)?
@@ -3133,6 +3152,7 @@ function vOPD(){
     <div id="history_body" style="display:none">
     <div class="searchbar">${ic("search")}<input id="o_q" placeholder="Name / Mobile"></div>
     <div id="o_list"></div></div></div>
+  ${resultMonthCard()}
   ${isOwner()?`<div class="card"><h2>${ic("bill")} Bills</h2>
     <button class="btn sec small" id="bills_open" type="button">Open bills</button>
     <div id="bills_body" style="display:none">
