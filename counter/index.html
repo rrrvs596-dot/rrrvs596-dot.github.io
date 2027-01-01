@@ -226,7 +226,7 @@
   .filter-status button{border:1px solid var(--purple);background:#fff;color:var(--purple-dark);border-radius:999px;padding:7px 14px;font:700 14px 'Hind',sans-serif;cursor:pointer}
   .section-note{color:var(--grey);margin-top:6px;font-size:15px}
   .archive-list{border-top:1px solid var(--line);margin-top:16px}
-  .archive-item{display:grid;grid-template-columns:150px 1fr auto;gap:22px;padding:20px 4px;border-bottom:1px solid var(--line);align-items:start}
+  .archive-item{display:grid;grid-template-columns:150px 150px 1fr auto;gap:22px;padding:20px 4px;border-bottom:1px solid var(--line);align-items:start}
   .archive-item time{color:var(--grey);font-size:14px;line-height:1.5}
   .archive-item h3{font-family:'Tiro Devanagari Hindi',serif;font-weight:400;font-size:22px;line-height:1.4}
   .archive-item p{color:#444;line-height:1.65;margin-top:6px;font-size:15px}
@@ -626,7 +626,7 @@ function cardHtml(e){
   return e.link?'<a class="card" href="'+esc(e.link)+'" target="_blank" rel="noopener">'+inner+'</a>':'<article class="card">'+inner+'</article>';
 }
 function archiveHtml(e){
-  var inner='<time>'+esc(dateLabel(e))+'</time><div><span class="c-cat">'+esc(e.category)+(e.subcategory?' · '+esc(e.subcategory):'')+'</span><h3>'+esc(e.title)+'</h3><p>'+esc(e.summary)+'</p></div>'+
+  var inner=(e.cover?'<img class="card-cover" src="'+e.cover+'" alt="'+esc(e.title)+'">':'')+'<time>'+esc(dateLabel(e))+'</time><div><span class="c-cat">'+esc(e.category)+(e.subcategory?' · '+esc(e.subcategory):'')+'</span><h3>'+esc(e.title)+'</h3><p>'+esc(e.summary)+'</p></div>'+
     (e.link?'<span class="badge-live">प्रकाशित</span>':'<span class="badge-soon">जल्द आ रहा है</span>');
   return e.link?'<a class="archive-item" href="'+esc(e.link)+'" target="_blank" rel="noopener">'+inner+'</a>':'<article class="archive-item">'+inner+'</article>';
 }
