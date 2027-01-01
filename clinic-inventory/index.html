@@ -125,6 +125,13 @@ th{color:var(--mut);font-size:12px}
 .photothumb{display:inline-flex;align-items:center;gap:7px;margin-top:7px;padding:4px 9px 4px 4px;border:1px solid var(--line);border-radius:11px;background:#fbfdfe;color:var(--teal2);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .photothumb img{width:42px;height:42px;object-fit:cover;border-radius:8px;display:block}
 .fuitem .photothumb{margin-top:8px}
+.photorow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.photothumbs{display:inline-flex;gap:6px;flex-wrap:wrap}
+.photothumbs .photothumb{margin-top:0;padding:3px}
+.photothumbs .photothumb img{width:46px;height:46px}
+.addphoto{width:auto}
+.photoviewer .del{background:rgba(180,35,24,.85);color:#fff;border:0;border-radius:99px;padding:9px 14px;font-family:inherit;font-weight:700;cursor:pointer}
+.photoviewer .nav2{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:99px;width:40px;height:40px;font-size:20px;cursor:pointer}
 .photoviewer{position:fixed;inset:0;z-index:80;background:rgba(5,20,28,.94);display:flex;flex-direction:column;padding:14px}
 .photoviewer .bar2{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;margin-bottom:10px}
 .photoviewer .close{margin-left:auto;background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:99px;width:40px;height:40px;font-size:22px;line-height:1;cursor:pointer}
@@ -861,7 +868,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v38${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v39${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -1430,7 +1437,7 @@ function opdCD(o){ /* complaint / diagnosis lines, empty in old records */
    counter patients (today / bakaya due) so medicines can be given. */
 const prescriptionPhotoEndpoint=()=>CONFIG.PRESCRIPTION_PHOTO_ENDPOINT||
   (CONFIG.SUPABASE_URL?CONFIG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/prescription-photo":"");
-const signedPhotoCache=new Map(); // opd_id -> {url,until}
+const signedPhotoCache=new Map(); // opd_id -> {urls,until}
 async function credentialForPhoto(ownerOnly=false){
   // The login session token proves the role to the photo function, so
   // the password/PIN is not asked again after a reload.
@@ -1449,7 +1456,7 @@ async function prescriptionPhotoFunction(payload){
   const data=await r.json().catch(()=>({}));
   if(!r.ok){
     if(r.status===404)throw new Error("Photo setup pending");
-    const mapped=r.status===401?"Incorrect password/PIN":r.status===403?"This photo is not available for this patient":r.status===409?"This entry already has a photo":r.status===429?"Too many wrong attempts. Please try again later.":"Secure photo error "+r.status;
+    const mapped=r.status===401?"Incorrect password/PIN":r.status===403?"This photo is not available for this patient":r.status===409?"Photo limit full":r.status===429?"Too many wrong attempts. Please try again later.":"Secure photo error "+r.status;
     throw new Error(mapped);
   }
   return data;
@@ -1457,11 +1464,67 @@ async function prescriptionPhotoFunction(payload){
 function prescriptionThumb(o,small=false){
   if(!o||!o.prescription_photo)return"";
   if(DEMO&&/^(data:|blob:)/i.test(String(o.prescription_photo))){
-    return`<button type="button" class="photothumb" data-prescription-demo="1" data-opd-id="${esc(o.id)}" title="View prescription photo"><img src="${esc(o.prescription_photo)}" alt="Prescription photo" loading="lazy"><span>${small?"Photo":"Prescription"}</span></button>`;
+    return String(o.prescription_photo).split("\n").filter(Boolean).map((src,i)=>
+      `<button type="button" class="photothumb" data-prescription-demo="1" data-opd-id="${esc(o.id)}" data-photo-index="${i}" title="Photo"><img src="${esc(src)}" alt="Photo" loading="lazy">${small?"":`<span>Photo</span>`}</button>`).join("");
   }
-  // Employee sees the photo on the counter card (today / bakaya patient);
-  // the photo function re-checks that on the server before signing a link.
-  return`<button type="button" class="photothumb" data-prescription-photo="1" data-opd-id="${esc(o.id)}" title="View prescription photo"><span>${small?"Photo":"Prescription"}</span></button>`;
+  return`<button type="button" class="photothumb" data-prescription-photo="1" data-opd-id="${esc(o.id)}" data-photo-index="0" title="Photo"><span>Photo</span></button>`;
+}
+/* v39: har visit card par photo row — thumbnails + Add photo. */
+function photoRowHTML(o){
+  return`<div class="photorow"><span class="photothumbs" data-photo-thumbs="${esc(o.id)}">${prescriptionThumb(o)}</span><button type="button" class="btn sec small addphoto" data-add-photo="${esc(o.id)}">${ic("cam")} Add photo</button></div>`;
+}
+function paintPhotoList(id,urls){
+  // Follow-up list jaisi jagah jahan sirf ek thumb button hai.
+  $$(`[data-prescription-photo][data-opd-id="${CSS.escape(id)}"]`).forEach(b=>{
+    if(b.closest("[data-photo-thumbs]")||b.querySelector("img"))return;
+    const url=urls[num(b.dataset.photoIndex)]||urls[0];if(!url)return;
+    const img=document.createElement("img");img.src=url;img.alt="Photo";img.loading="lazy";b.prepend(img);
+  });
+  $$(`[data-photo-thumbs="${CSS.escape(id)}"]`).forEach(box=>{
+    box.innerHTML=urls.map((url,i)=>
+      `<button type="button" class="photothumb" data-prescription-photo="1" data-opd-id="${esc(id)}" data-photo-index="${i}" title="Photo"><img src="${esc(url)}" alt="Photo" loading="lazy"></button>`).join("");
+  });
+}
+async function refreshPhotoRow(id){
+  const o=DB.opd.find(x=>x.id===id);
+  if(DEMO){if(o)$$(`[data-photo-thumbs="${CSS.escape(id)}"]`).forEach(b=>b.innerHTML=prescriptionThumb(o));return}
+  try{
+    const credential=await credentialForPhoto(true);if(!credential)return;
+    const data=await prescriptionPhotoFunction({action:"view",...credential,opd_id:id});
+    const urls=data.urls||(data.url?[data.url]:[]);
+    signedPhotoCache.set(id,{urls,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
+    if(o)o.prescription_photo=urls.length?"1":"";
+    paintPhotoList(id,urls);
+  }catch(e){
+    if(o&&/nahi hai/.test(e.message||"")){o.prescription_photo="";paintPhotoList(id,[])}
+  }
+}
+function addPhotoModal(opdId){
+  const o=DB.opd.find(x=>x.id===opdId);if(!o)return;
+  const el=modal(`<h2>Add photo</h2>
+    <div class="photopick"><button type="button" class="btn sec" id="ap_camera">${ic("cam")} Take photo</button>
+    <button type="button" class="btn sec" id="ap_gallery">Choose from gallery</button></div>
+    <input class="hidden" id="ap_camera_file" type="file" accept="image/*" capture="environment">
+    <input class="hidden" id="ap_gallery_file" type="file" accept="image/*">
+    <div id="ap_prev"></div>
+    <button class="btn sec" id="ap_cancel">Cancel</button>`);
+  el.querySelector("#ap_cancel").onclick=()=>el.remove();
+  el.querySelector("#ap_camera").onclick=()=>el.querySelector("#ap_camera_file").click();
+  el.querySelector("#ap_gallery").onclick=()=>el.querySelector("#ap_gallery_file").click();
+  const choose=async file=>{
+    if(!file)return;
+    el.querySelector("#ap_prev").innerHTML='<p class="note">Photo…</p>';
+    try{
+      const made=await compressPrescriptionPhoto(file);
+      await uploadPrescriptionPhoto(made.blob,opdId,o.date);
+      signedPhotoCache.delete(opdId);
+      o.prescription_photo="1";
+      el.remove();toast("Photo saved");
+      refreshPhotoRow(opdId);
+    }catch(e){el.querySelector("#ap_prev").innerHTML="";toast(e.message||"Photo error")}
+  };
+  el.querySelector("#ap_camera_file").onchange=e=>choose(e.target.files[0]);
+  el.querySelector("#ap_gallery_file").onchange=e=>choose(e.target.files[0]);
 }
 async function hydratePrescriptionThumbs(){
   // Thumbnails load with the login session token; no password prompt.
@@ -1472,7 +1535,7 @@ async function hydratePrescriptionThumbs(){
   const now=Date.now(),missing=[];
   for(const id of ids){
     const hit=signedPhotoCache.get(id);
-    if(hit&&hit.until>now+5000)paintPrescriptionThumb(id,hit.url);
+    if(hit&&hit.until>now+5000&&hit.urls&&hit.urls.length)paintPhotoList(id,hit.urls);
     else missing.push(id);
   }
   if(!missing.length)return;
@@ -1481,9 +1544,13 @@ async function hydratePrescriptionThumbs(){
     if(!credential)return;
     const data=await prescriptionPhotoFunction({action:"view_many",...credential,opd_ids:missing.slice(0,50)});
     const until=Date.now()+Math.max(30,num(data.expires_in)||120)*1000;
+    for(const [id,urls] of Object.entries(data.lists||{})){
+      signedPhotoCache.set(id,{urls,until});
+      paintPhotoList(id,urls);
+    }
+    // Purana server sirf ek url deta hai to wahi thumbnail lage.
     for(const [id,url] of Object.entries(data.urls||{})){
-      signedPhotoCache.set(id,{url,until});
-      paintPrescriptionThumb(id,url);
+      if(!(data.lists||{})[id]){signedPhotoCache.set(id,{urls:[url],until});paintPhotoList(id,[url])}
     }
   }catch(e){
     // If a thumbnail fails the button stays; tapping shows the real reason.
@@ -1497,43 +1564,75 @@ function paintPrescriptionThumb(id,url){
     b.prepend(img);
   });
 }
-async function openPrescriptionPhoto(opdId){
+async function openPrescriptionPhoto(opdId,index=0){
   if(!opdId)return;
   const old=document.querySelector(".photoviewer");if(old)old.remove();
-  const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Prescription photo");
-  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Close">${ic("close")}</button></div><div class="imgwrap"><p style="color:#fff">Opening secure photo…</p></div>`;
+  const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Photo");
+  v.innerHTML=`<div class="bar2"><span id="pv_title">Photo</span>${isOwner()?`<button type="button" class="del" id="pv_del">Delete</button>`:""}<button type="button" class="close" aria-label="Close">${ic("close")}</button></div><div class="imgwrap"><p style="color:#fff">Photo…</p></div><div class="bar2" id="pv_nav" style="justify-content:center;margin:10px 0 0"></div>`;
   const close=()=>v.remove();
   v.querySelector(".close").onclick=close;
   v.addEventListener("click",e=>{if(e.target===v||e.target.classList.contains("imgwrap"))close()});
   document.body.appendChild(v);
+  let urls=[],cur=Math.max(0,num(index));
+  const show=()=>{
+    if(!urls.length)return;
+    cur=Math.min(Math.max(0,cur),urls.length-1);
+    v.querySelector("#pv_title").textContent=urls.length>1?`Photo ${cur+1}/${urls.length}`:"Photo";
+    v.querySelector(".imgwrap").innerHTML=`<img src="${esc(urls[cur])}" alt="Photo">`;
+    v.querySelector("#pv_nav").innerHTML=urls.length>1
+      ?`<button type="button" class="nav2" id="pv_prev" aria-label="Previous">‹</button><button type="button" class="nav2" id="pv_next" aria-label="Next">›</button>`:"";
+    const pv=v.querySelector("#pv_prev"),nx=v.querySelector("#pv_next");
+    if(pv)pv.onclick=()=>{cur--;show()};
+    if(nx)nx.onclick=()=>{cur++;show()};
+  };
+  const delBtn=v.querySelector("#pv_del");
+  if(delBtn)delBtn.onclick=async()=>{
+    const ok=await confirmAction("Delete photo?","","Delete");
+    if(!ok)return;
+    try{
+      const credential=await credentialForPhoto(true);if(!credential)return;
+      const data=await prescriptionPhotoFunction({action:"delete",...credential,opd_id:opdId,index:cur});
+      signedPhotoCache.delete(opdId);
+      const o=DB.opd.find(x=>x.id===opdId);
+      if(o)o.prescription_photo=num(data.count)>0?"1":"";
+      close();toast("Photo deleted");
+      if(num(data.count)>0)refreshPhotoRow(opdId);else paintPhotoList(opdId,[]);
+    }catch(e){toast(e.message||"Photo error")}
+  };
   try{
     const credential=await credentialForPhoto(true);
     if(!credential){close();return}
-    const data=await prescriptionPhotoFunction({action:"view",...credential,opd_id:opdId});
-    if(!data.url)throw new Error("Photo link error");
-    signedPhotoCache.set(opdId,{url:data.url,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
-    v.querySelector(".imgwrap").innerHTML=`<img src="${esc(data.url)}" alt="Prescription photo">`;
-    paintPrescriptionThumb(opdId,data.url);
+    const data=await prescriptionPhotoFunction({action:"view",...credential,opd_id:opdId,index:cur});
+    urls=data.urls||(data.url?[data.url]:[]);
+    if(!urls.length)throw new Error("Photo link error");
+    signedPhotoCache.set(opdId,{urls,until:Date.now()+Math.max(30,num(data.expires_in)||120)*1000});
+    paintPhotoList(opdId,urls);
+    show();
   }catch(e){
-    v.querySelector(".imgwrap").innerHTML=`<p style="color:#fff;text-align:center">${esc(e.message||"Photo could not be opened")}<br><span style="opacity:.8">The photo will open here once the secure setup is complete.</span></p>`;
+    v.querySelector(".imgwrap").innerHTML=`<p style="color:#fff;text-align:center">${esc(e.message||"Photo error")}</p>`;
   }
 }
-function openDemoPrescriptionPhoto(opdId){
+function openDemoPrescriptionPhoto(opdId,index=0){
   const row=DB.opd.find(o=>o.id===opdId);
   if(!row||!/^(data:|blob:)/i.test(String(row.prescription_photo||"")))return;
+  const srcs=String(row.prescription_photo).split("\n").filter(Boolean);
+  const src=srcs[Math.min(Math.max(0,num(index)),srcs.length-1)];
   const old=document.querySelector(".photoviewer");if(old)old.remove();
   const v=document.createElement("div");v.className="photoviewer";v.setAttribute("role","dialog");v.setAttribute("aria-label","Prescription photo");
-  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Close">${ic("close")}</button></div><div class="imgwrap"><img src="${esc(row.prescription_photo)}" alt="Prescription photo"></div>`;
+  v.innerHTML=`<div class="bar2"><span>Prescription photo</span><button type="button" class="close" aria-label="Close">${ic("close")}</button></div><div class="imgwrap"><img src="${esc(src)}" alt="Photo"></div>`;
   const close=()=>v.remove();
   v.querySelector(".close").onclick=close;
   v.addEventListener("click",e=>{if(e.target===v||e.target.classList.contains("imgwrap"))close()});
   document.body.appendChild(v);
 }
 document.addEventListener("click",e=>{
-  const b=e.target.closest?e.target.closest("[data-prescription-photo],[data-prescription-demo]"):null;
+  if(!e.target.closest)return;
+  const add=e.target.closest("[data-add-photo]");
+  if(add){addPhotoModal(add.dataset.addPhoto);return}
+  const b=e.target.closest("[data-prescription-photo],[data-prescription-demo]");
   if(!b)return;
-  if(b.dataset.prescriptionDemo)openDemoPrescriptionPhoto(b.dataset.opdId);
-  else openPrescriptionPhoto(b.dataset.opdId);
+  if(b.dataset.prescriptionDemo)openDemoPrescriptionPhoto(b.dataset.opdId,num(b.dataset.photoIndex));
+  else openPrescriptionPhoto(b.dataset.opdId,num(b.dataset.photoIndex));
 });
 async function compressPrescriptionPhoto(file){
   if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Photo required");
@@ -1570,7 +1669,18 @@ function blobToDataUrl(blob){
   return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)});
 }
 async function uploadPrescriptionPhoto(blob,opdId,date){
-  if(DEMO)return blobToDataUrl(blob);
+  if(DEMO){
+    const dataUrl=await blobToDataUrl(blob);
+    const row=DB.opd.find(x=>x.id===opdId);
+    if(row&&/^(data:|blob:)/i.test(String(row.prescription_photo||""))){
+      const all=String(row.prescription_photo).split("\n").filter(Boolean);
+      if(all.length>=10)throw new Error("Photo limit full");
+      row.prescription_photo=[...all,dataUrl].join("\n");
+      if(isOwner())saveDemo();
+      return row.prescription_photo;
+    }
+    return dataUrl;
+  }
   const credential=await credentialForPhoto(false);
   if(!credential)throw new Error("Password/PIN required");
   const dataUrl=await blobToDataUrl(blob);
@@ -2938,6 +3048,7 @@ function queueCard(o){
     <div>${isOwner()?paidTick(o):`<span class="pill grey">Sent</span> ${o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`}`}</div></div>
     ${parchaLines(o)}
     ${visitLineHTML(o)}
+    ${photoRowHTML(o)}
     ${isOwner()?`<div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"paid":"unpaid"} · <span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
     <div class="rowbtns"><button class="btn small" data-queue-open="${esc(o.id)}">${ic("opd")} Open</button></div>`:""}
   </div>`;
@@ -3285,7 +3396,7 @@ function vOPD(){
     ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
     ${resultOf(o)?`<div class="histline"><span class="k">Result:</span> ${resultPill(o)}${resultOf(o).note?" · "+esc(resultOf(o).note):""}</div>`:""}
     <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
-    ${o.prescription_photo?`<div class="histline">${prescriptionThumb(o)}</div>`:""}
+    ${photoRowHTML(o)}
     <div class="rowbtns">
     ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">${isOwner()?"Approve received":"Open"} · ₹${billDue(o)}</button>`:""}
     ${isOwner()?`<button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
