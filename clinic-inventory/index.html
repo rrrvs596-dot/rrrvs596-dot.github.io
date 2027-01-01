@@ -868,7 +868,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v43${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v44${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -2163,7 +2163,7 @@ function editOPDEntry(id){
     <label>Investigations</label>
     <div id="e_invrows"></div>
     <button class="btn sec" id="e_invadd" type="button">+ Add investigation</button>
-    <div class="grid2"><div>${manualEntry?`<label>Final amount (₹)</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}">`:`<label>Payment</label><div class="note">${paidTick(o)}</div><input id="e_amt" type="hidden" value="${esc(o.amount_paid||0)}">`}</div>
+    <div class="grid2"><div>${manualEntry?`<label>Final amount (₹)</label><input id="e_amt" type="number" step="any" value="${esc(o.amount??"")}">`:`<label>Payment</label><div class="note">${paidTick(o)}</div><input id="e_amt" type="hidden" value="${esc(Math.round((num(o.amount_paid)+extraOf(o))*100)/100)}">`}</div>
     <div><label>Received amount (₹)</label><input id="e_received" type="number" step="any" min="0" value="${esc(o.amount_paid||0)}"></div></div>
     ${billed?`<label>Discount</label><div class="fuchips" id="e_discount">
     ${[0,10,15,20].map(x=>`<button type="button" class="chip ${x===disc0?"on":""}" data-discount="${x}">${x}%</button>`).join("")}</div>`:""}
@@ -2296,10 +2296,7 @@ function editOPDEntry(id){
       const finalPv=manualEntry?billingPv
         :Math.round((billingPv-Math.round(billingPv*discPct)/100)*100)/100;
       const recv=num(el.querySelector("#e_received").value);
-      if(recv>finalPv){
-        saveBtn.disabled=false;saveBtn.textContent="Save & Send";
-        return toast(`Received ₹${recv} is more than new final ₹${finalPv}. Correct received amount first.`);
-      }
+      // v44: final se zyada received = Extra, rok nahi.
     }
     try{
       await reverseOPDStock(o);
@@ -2322,22 +2319,27 @@ function editOPDEntry(id){
         sex:el.querySelector("#e_sex").value,bp:el.querySelector("#e_bp").value.trim(),
         pulse:el.querySelector("#e_pulse").value.trim(),temp:el.querySelector("#e_temp").value.trim(),
         spo2:el.querySelector("#e_spo2").value.trim(),weight:el.querySelector("#e_weight").value.trim(),
-        date,amount:manualEntry?Math.max(amt,num(o.amount_paid)):num(o.amount_paid),
+        date,amount:manualEntry?amt:num(o.amount_paid),
         items:newItems,investigations:newInvs,
         ...(billed?{bill_total:newBill,billing_amount:newBilling,discount_percent:discPct,discount_amount:discAmt,status:billStatus({...o,bill_total:newBill})}:{}),
         complaint:el.querySelector("#e_complaint").value.trim(),
         diagnosis:el.querySelector("#e_diagnosis").value.trim(),
         follow_up_date:eFu.date()});
       const newReceived=num(el.querySelector("#e_received").value);
-      if(newReceived!==num(o.amount_paid)){
-        if(DEMO){const diff=Math.round((newReceived-num(o.amount_paid))*100)/100;
-          if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",kind:"medicine",received_by:"owner",
-            payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()});
-          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id&&x.kind!=="fee"&&x.kind!=="extra").reverse();
-            for(const x of rows){if(left<=0)break;const cut=Math.min(left,num(x.amount));
-              x.amount=Math.round((num(x.amount)-cut)*100)/100;left=Math.round((left-cut)*100)/100}
-            DB.payments=DB.payments.filter(x=>num(x.amount)>0)}
-          o.amount_paid=newReceived;if(o.status!=="manual")o.amount=newReceived;
+      if(newReceived!==num(o.amount_paid)||extraOf(o)>0){
+        if(DEMO){const fin2=manualEntry?amt:newBill;
+          const medT=Math.min(newReceived,fin2),exT=Math.round(Math.max(0,newReceived-fin2)*100)/100;
+          const adj=(kind,target)=>{const rows=DB.payments.filter(x=>x.opd_id===o.id&&x.kind===kind);
+            const sum=Math.round(rows.reduce((s,x)=>s+num(x.amount),0)*100)/100;
+            const diff=Math.round((target-sum)*100)/100;
+            if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",kind,received_by:"owner",
+              payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()});
+            else if(diff<0){let left=-diff;for(const x of [...rows].reverse()){if(left<=0)break;
+              const cut=Math.min(left,num(x.amount));x.amount=Math.round((num(x.amount)-cut)*100)/100;
+              left=Math.round((left-cut)*100)/100}
+              DB.payments=DB.payments.filter(x=>num(x.amount)>0)}};
+          adj("medicine",medT);adj("extra",exT);
+          o.amount_paid=medT;if(o.status!=="manual")o.amount=medT;
           saveDemo()}
         else await api("correct_received",{opd_id:o.id,amount_paid:newReceived});
       }
@@ -2596,12 +2598,17 @@ const splitOf=opts=>{const cash=Math.max(0,num(opts.cashAmount)),upi=Math.max(0,
       mode:cash>0&&upi>0?"cash+upi":upi>0?"upi":"cash"};
   const total=Math.max(0,num(opts.amountReceived)),mode=opts.paymentMode||"cash";
   return{cash:mode==="cash"?total:0,upi:mode==="upi"?total:0,total,mode}};
-const pushSplitPayments=(opdId,split,extra)=>{const rows=[];
+const pushSplitPayments=(opdId,split,extra,cap)=>{const rows=[];
+  let medLeft=cap===undefined?Infinity:cap;
   for(const part of[{amount:split.cash,mode:"cash"},{amount:split.upi,mode:"upi"}]){
     if(!(part.amount>0))continue;
-    const row={id:uid(),opd_id:opdId,amount:part.amount,mode:part.mode,kind:"medicine",
-      received_by:ROLE,...extra,created_at:new Date().toISOString()};
-    DB.payments.push(row);rows.push(row)}
+    const medPart=Math.round(Math.min(part.amount,medLeft)*100)/100;
+    medLeft=Math.round((medLeft-medPart)*100)/100;
+    for(const seg of[{amount:medPart,kind:"medicine"},{amount:Math.round((part.amount-medPart)*100)/100,kind:"extra"}]){
+      if(!(seg.amount>0))continue;
+      const row={id:uid(),opd_id:opdId,amount:seg.amount,mode:part.mode,kind:seg.kind,
+        received_by:ROLE,...extra,created_at:new Date().toISOString()};
+      DB.payments.push(row);rows.push(row)}}
   return rows};
 async function doIntake(row,feePaid,mode){
   // Fee pehle collect (alag), phir parcha owner ke paas.
@@ -2746,7 +2753,7 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     const paidNow=Math.min(received,rec.bill_total);
     rec.amount_paid=paidNow;rec.amount=paidNow;
     rec.payment_mode=paidNow>0?split.mode:"";
-    if(paidNow>0)pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false});
+    if(received>0)pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false},paidNow);
     rec.status=billStatus(rec);saveDemo();
     return{ok:true,manual:false,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:medTotal,inv_total:invTotal,price_missing:priceMissing};
   }
@@ -2757,9 +2764,9 @@ async function doDirect(row,picked,complaint,diagnosis,followUp,investigations,o
     rec.billing_amount=billingAmt;rec.discount_percent=discPct;
     rec.discount_amount=Math.round(billingAmt*discPct)/100;
     const total=Math.round((billingAmt-rec.discount_amount)*100)/100;
-    rec.amount_paid=received;rec.amount=total;
+    rec.amount_paid=Math.min(received,total);rec.amount=total;
     if(received>0){rec.payment_mode=split.mode;
-      pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false})}}
+      pushSplitPayments(rec.id,split,{payment_date:date,bill_date:date,is_bakaya:false},rec.amount_paid)}}
   saveDemo();
   return{ok:true,manual:true,opd:rec,...localVisitInfo(rec.mobile,rec.id),med_total:0,inv_total:0,price_missing:0};
 }
