@@ -868,7 +868,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v39${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v42${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -2389,10 +2389,8 @@ function resultOf(o){
 }
 const resultPill=o=>{const r=resultOf(o);return r?
   `<span title="${RESULT_LABEL[r.result]}" aria-label="${RESULT_LABEL[r.result]}"><span class="resdot ${RESULT_CLASS[r.result]}"></span>${r.date?' <span class="note">'+fmtD(r.date)+"</span>":""}</span>`:""};
-/* Employee ne final Save/approve kiya to owner ko parche par Approved */
-const approvedByEmployee=o=>DB.payments.some(x=>x.opd_id===o.id&&x.kind==="medicine"&&x.received_by==="employee");
-const approvedPill=o=>isOwner()&&approvedByEmployee(o)?
-  `<span class="paidtick">${ic("check")} Approved</span>`:"";
+/* v41: Approve nahi hai. Employee Save final hi aakhiri step hai,
+   owner ko card par Paid/Received/Bakaya dikhta hai. */
 async function doMarkResult(o,result,note="",clearFollowUp=false){
   if(DEMO){
     o.result=result;o.result_date=today();o.result_note=note;
@@ -2412,12 +2410,8 @@ function paidTick(o){
       :`<span class="paidtick">${ic("check")} Manual</span>`;
   }
   if(st==="paid")return`<span class="paidtick">${ic("check")} Paid</span>`;
-  if(st==="partial")return isOwner()
-    ?`<span class="duepill">Partial · ₹${esc(o.amount_paid||0)} paid · ₹${billDue(o)} due</span>`
-    :`<span class="duepill">Bakaya ₹${billDue(o)}</span>`;
-  if(st==="billed")return isOwner()
-    ?`<span class="duepill">Due ₹${billDue(o)}</span>`
-    :`<span class="duepill">Balance ₹${billDue(o)}</span>`;
+  if(st==="partial")return`<span class="paidtick">${ic("check")} Received ₹${esc(o.amount_paid||0)}</span> <span class="duepill">Bakaya ₹${billDue(o)}</span>`;
+  if(st==="billed")return`<span class="duepill">Bakaya ₹${billDue(o)}</span>`;
   return `<span class="duepill">Waiting</span> ${o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`}`;
 }
 function vitalsText(o){
@@ -2883,6 +2877,7 @@ function bindBillingSection(root,pfx,rowsEl,invRowsEl,alreadyPaidFn){
 }
 
 function paymentModal(o){
+  if(isOwner())return; /* v41: owner approve/save nahi karega */
   const billed=o.bill_total!==null&&o.bill_total!==undefined;
   const manual=o.status==="manual";
   const due=manual||billed?billDue(o):feeDue(o);
@@ -2897,9 +2892,9 @@ function paymentModal(o){
     <button type="button" class="btn sec small" id="pay_same">Same</button></div></div>
     <div><label>UPI amount (₹)</label><input id="pay_upi" type="number" step="any" min="0" placeholder="₹"></div></div>
     <div id="pay_bakaya" class="histline"></div>
-    ${followUpHTML("pay")}
+    <div class="histline"><span class="k">Follow-up:</span> ${o.follow_up_date?fmtD(o.follow_up_date):"Contact if required"}</div>
     <label>Fee mode</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option></select>
-    <button class="btn" id="pay_save">${ic("check")} ${isOwner()?"Approve received":"Save final"}</button>
+    <button class="btn" id="pay_save">${ic("check")} Save final</button>
     <button class="btn sec" id="pay_cancel">Cancel</button>`);
   const paySplit=()=>{const cash=Math.max(0,num(el.querySelector("#pay_cash").value)),
     upi=Math.max(0,num(el.querySelector("#pay_upi").value));
@@ -2913,7 +2908,9 @@ function paymentModal(o){
   /* Owner ka chuna follow-up dikhe: date hai to wahi, date nahi aur
      bill ban chuka hai to owner ne No follow-up chuna tha. Employee
      badal sakta hai, khaali chhod kar Save nahi hoga. */
-  const payFu=bindFollowUp(el,"pay",o.date,o.follow_up_date||"",!o.follow_up_date);
+  /* v40: employee follow-up bharta hi nahi — owner ka faisla
+     (date ya No follow-up) waisa hi jata hai, Save nahi rukta. */
+  const payFu={date:()=>o.follow_up_date||null,noFollowup:()=>!o.follow_up_date,error:()=>""};
   el.querySelector("#pay_same").onclick=()=>{el.querySelector("#pay_cash").value=due;
     el.querySelector("#pay_upi").value="";paintPayBakaya()};
   el.querySelector("#pay_cancel").onclick=()=>{el.remove();captureBaseline()};
@@ -2936,7 +2933,7 @@ function paymentModal(o){
       await refreshData();el.remove();
       toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid");
       render();
-    }catch(e){btn.disabled=false;btn.textContent=isOwner()?"Approve received":"Save final";toast("Could not save: "+e.message)}
+    }catch(e){btn.disabled=false;btn.textContent="Save final";toast("Could not save: "+e.message)}
   };
 }
 function feeSectionHTML(pfx){
@@ -3383,7 +3380,7 @@ function vOPD(){
     const cst=locked?changeStatus(o.id):"";
     return`<div class="visitsec">
     <div class="top"><div>${o.serial_no?`<span class="serial">${esc(o.serial_no)}</span> `:""}<span class="pname">${esc(o.patient_name)}</span> <span class="note">· ${fmtD(o.date)}</span></div>
-    <div>${approvedPill(o)} ${paidTick(o)} ${resultPill(o)}</div></div>
+    <div>${paidTick(o)} ${resultPill(o)}</div></div>
     ${parchaLines(o)}
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Complaint:</span> ${esc(o.complaint||"—")}</div>
@@ -3393,12 +3390,12 @@ function vOPD(){
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}</div>
     ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
     ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`${x.kind==="fee"?"Fee ":"Medicine "}₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
-    ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:""}
+    ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:isWaiting(o)?"":`<div class="histline"><span class="k">Follow-up:</span> Contact if required</div>`}
     ${resultOf(o)?`<div class="histline"><span class="k">Result:</span> ${resultPill(o)}${resultOf(o).note?" · "+esc(resultOf(o).note):""}</div>`:""}
     <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
     ${photoRowHTML(o)}
     <div class="rowbtns">
-    ${billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">${isOwner()?"Approve received":"Open"} · ₹${billDue(o)}</button>`:""}
+    ${!isOwner()&&billDue(o)>0&&!isWaiting(o)?`<button class="btn small" data-collect="${esc(o.id)}">Open · ₹${billDue(o)}</button>`:""}
     ${isOwner()?`<button class="btn sec small" data-opd-edit="${esc(o.id)}">${ic("edit")} Edit</button>
     <button class="btn danger small" data-opd-delete="${esc(o.id)}">${ic("trash")} Delete</button>`:""}
     ${locked?`<button class="btn sec small" data-change-request="${esc(o.id)}" ${cst==="Notified"?"disabled":""}>Request change</button>${cst?` <span class="pill grey">${cst}</span>`:""}`:""}</div>
@@ -3427,8 +3424,8 @@ function vOPD(){
     const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
     return`<div class="top">
       <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">${last.mobile?" · "+esc(last.mobile):""}${last.address?" · "+esc(last.address):""}${last.age?" · "+esc(last.age)+" yrs":""}</span></div>
-      <div>${approvedPill(last)} ${resultPill(last)} ${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
-      <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:""} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
+      <div>${resultPill(last)} ${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`${receivedTotal>0?`<span class="paidtick">${ic("check")} Received ₹${receivedTotal}</span> `:""}<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
+      <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:isWaiting(last)?"":` · <span class="k">Follow-up:</span> Contact if required`} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
   };
   /* OPD list: sirf headers, detailed card yahan nahi. */
   const showOpdList=()=>{
