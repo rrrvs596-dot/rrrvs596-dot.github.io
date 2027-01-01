@@ -868,7 +868,7 @@ function render(){
     </div>`;
   $("#app").innerHTML=`
   <header><div class="row"><button class="backbtn" id="backBtn" aria-label="Back" ${NAV_STACK.length<=1?"disabled":""}>${ic("back")}</button><div class="logo">${ic("cross")}</div>
-    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v42${DEMO?" · Demo mode":""}</div></div>
+    <div><h1>${esc(CONFIG.CLINIC_NAME)}</h1><div class="sub">${fmtD(today())} · ${DB.medicines.length} medicines · v43${DEMO?" · Demo mode":""}</div></div>
     <span class="badge">${isOwner()?"Owner":"Employee"}</span></div></header>
   <main>
     ${TAB==="opd"?"":statsHTML}
@@ -2333,7 +2333,7 @@ function editOPDEntry(id){
         if(DEMO){const diff=Math.round((newReceived-num(o.amount_paid))*100)/100;
           if(diff>0)DB.payments.push({id:uid(),opd_id:o.id,amount:diff,mode:"cash",kind:"medicine",received_by:"owner",
             payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()});
-          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id&&x.kind!=="fee").reverse();
+          else{let left=-diff;const rows=DB.payments.filter(x=>x.opd_id===o.id&&x.kind!=="fee"&&x.kind!=="extra").reverse();
             for(const x of rows){if(left<=0)break;const cut=Math.min(left,num(x.amount));
               x.amount=Math.round((num(x.amount)-cut)*100)/100;left=Math.round((left-cut)*100)/100}
             DB.payments=DB.payments.filter(x=>num(x.amount)>0)}
@@ -2404,12 +2404,12 @@ async function doMarkResult(o,result,note="",clearFollowUp=false){
 function paidTick(o){
   const st=statusOf(o);
   if(st==="manual"){
-    if(num(o.amount)>0&&billDue(o)<=0)return`<span class="paidtick">${ic("check")} Paid ₹${esc(o.amount_paid||o.amount||0)}</span>`;
+    if(num(o.amount)>0&&billDue(o)<=0)return`<span class="paidtick">${ic("check")} Paid ₹${esc(o.amount_paid||o.amount||0)}${extraText(o)}</span>`;
     if(num(o.amount_paid)>0)return`<span class="duepill">Partial · ₹${esc(o.amount_paid)} paid · ₹${billDue(o)} due</span>`;
     return num(o.amount)>0?`<span class="duepill">Due ₹${billDue(o)}</span>`
       :`<span class="paidtick">${ic("check")} Manual</span>`;
   }
-  if(st==="paid")return`<span class="paidtick">${ic("check")} Paid</span>`;
+  if(st==="paid")return`<span class="paidtick">${ic("check")} Paid${extraText(o)}</span>`;
   if(st==="partial")return`<span class="paidtick">${ic("check")} Received ₹${esc(o.amount_paid||0)}</span> <span class="duepill">Bakaya ₹${billDue(o)}</span>`;
   if(st==="billed")return`<span class="duepill">Bakaya ₹${billDue(o)}</span>`;
   return `<span class="duepill">Waiting</span> ${o.fee_paid?`<span class="paidtick">${ic("check")} Fee paid</span>`:`<span class="duepill">Fee ₹${num(o.fee)} due</span>`}`;
@@ -2475,6 +2475,11 @@ const invText=i=>i.name+(i.price!==null&&i.price!==undefined&&i.price!==""?` ₹
    their amount on their own date, once. */
 /* v28: Fees aur Medicine hamesha alag. payment.kind fee/medicine;
    purani rows (kind nahi) me pehle fee tak fee, baaki medicine. */
+/* v43: bill se zyada received = kind "extra" row. Received bill
+   tak hi, side me (+₹X Extra). Extra totals me alag. */
+const extraOf=o=>Math.round(DB.payments.filter(x=>x.opd_id===o.id&&x.kind==="extra")
+  .reduce((a,x)=>a+num(x.amount),0)*100)/100;
+const extraText=o=>{const e=extraOf(o);return e>0?` (+₹${e} Extra)`:""};
 function paymentSplits(){
   const byOpd=new Map();
   for(const p of DB.payments){if(!byOpd.has(p.opd_id))byOpd.set(p.opd_id,[]);byOpd.get(p.opd_id).push(p)}
@@ -2485,20 +2490,21 @@ function paymentSplits(){
     let feeLeft=o?num(o.fee):0;
     const sorted=[...rows].sort((a,b)=>String(a.created_at||a.payment_date||"").localeCompare(String(b.created_at||b.payment_date||"")));
     for(const p of sorted){
-      if(p.kind==="fee"){out.push({p,fee:num(p.amount),medicine:0});feeLeft=Math.max(0,feeLeft-num(p.amount));continue}
-      if(p.kind==="medicine"){out.push({p,fee:0,medicine:num(p.amount)});continue}
+      if(p.kind==="fee"){out.push({p,fee:num(p.amount),medicine:0,extra:0});feeLeft=Math.max(0,feeLeft-num(p.amount));continue}
+      if(p.kind==="medicine"){out.push({p,fee:0,medicine:num(p.amount),extra:0});continue}
+      if(p.kind==="extra"){out.push({p,fee:0,medicine:0,extra:num(p.amount)});continue}
       const feePart=Math.min(feeLeft,num(p.amount));feeLeft-=feePart;
-      out.push({p,fee:feePart,medicine:Math.round((num(p.amount)-feePart)*100)/100});
+      out.push({p,fee:feePart,medicine:Math.round((num(p.amount)-feePart)*100)/100,extra:0});
     }
   }
   return out;
 }
 function collectionFor(dateStr){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let fees=0,medicine=0,bakaya=0;
-  for(const {p,fee,medicine:med} of paymentSplits()){
+  let fees=0,medicine=0,bakaya=0,extra=0;
+  for(const {p,fee,medicine:med,extra:ex} of paymentSplits()){
     if(p.payment_date!==dateStr)continue;
-    fees+=fee;medicine+=med;
+    fees+=fee;medicine+=med;extra+=ex||0;
     if(p.is_bakaya||(p.bill_date&&p.bill_date<dateStr))bakaya+=med;
   }
   for(const o of DB.opd){
@@ -2508,28 +2514,28 @@ function collectionFor(dateStr){
     }
   }
   const r=n=>Math.round(n*100)/100;
-  return{fees:r(fees),medicine:r(medicine),bakaya:r(bakaya),total:r(fees+medicine),todayBill:r(medicine)};
+  return{fees:r(fees),medicine:r(medicine),extra:r(extra),bakaya:r(bakaya),total:r(fees+medicine+extra),todayBill:r(medicine)};
 }
 function monthCollection(monthStr){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let fees=0,medicine=0;
-  for(const {p,fee,medicine:med} of paymentSplits()){
+  let fees=0,medicine=0,extra=0;
+  for(const {p,fee,medicine:med,extra:ex} of paymentSplits()){
     if(!String(p.payment_date||"").startsWith(monthStr))continue;
-    fees+=fee;medicine+=med;
+    fees+=fee;medicine+=med;extra+=ex||0;
   }
   for(const o of DB.opd)if(String(o.date).startsWith(monthStr)&&!paidOpdIds.has(o.id)&&billDue(o)<=0){
     const feePart=o.fee_paid?Math.min(num(o.fee),num(o.amount)):0;
     fees+=feePart;medicine+=num(o.amount)-feePart;
   }
   const r=n=>Math.round(n*100)/100;
-  return{fees:r(fees),medicine:r(medicine),total:r(fees+medicine)};
+  return{fees:r(fees),medicine:r(medicine),extra:r(extra),total:r(fees+medicine+extra)};
 }
 function collectionRange(start,end){
   const paidOpdIds=new Set(DB.payments.map(p=>p.opd_id));
-  let fees=0,medicine=0;
-  for(const {p,fee,medicine:med} of paymentSplits()){
+  let fees=0,medicine=0,extra=0;
+  for(const {p,fee,medicine:med,extra:ex} of paymentSplits()){
     const d=String(p.payment_date||"").slice(0,10);
-    if(d>=start&&d<=end){fees+=fee;medicine+=med}
+    if(d>=start&&d<=end){fees+=fee;medicine+=med;extra+=ex||0}
   }
   for(const o of DB.opd){
     const d=String(o.date||"").slice(0,10);
@@ -2539,7 +2545,7 @@ function collectionRange(start,end){
     }
   }
   const r=n=>Math.round(n*100)/100;
-  return{fees:r(fees),medicine:r(medicine),total:r(fees+medicine)};
+  return{fees:r(fees),medicine:r(medicine),extra:r(extra),total:r(fees+medicine+extra)};
 }
 /* Visits = OPD entries (repeat patient counts every time).
    Patients = unique patientKey count (repeat counts once). */
@@ -2678,14 +2684,21 @@ async function doPayment(opdId,amount,mode,kind="medicine",split=null,fuChoice=n
   const billed=o.bill_total!==null&&o.bill_total!==undefined;
   const manual=o.status==="manual";
   const maxDue=manual||billed?billDue(o):feeDue(o);
-  if(amount>maxDue)throw new Error("Amount > balance ₹"+maxDue);
   const sp=split||splitOf({amountReceived:amount,paymentMode:mode});
-  const payments=pushSplitPayments(opdId,sp,{payment_date:today(),
-    bill_date:o.date,is_bakaya:today()>o.date});
-  o.amount_paid=Math.round((num(o.amount_paid)+amount)*100)/100;o.amount=o.amount_paid;
+  const medAmt=Math.min(amount,maxDue),extraAmt=Math.round((amount-medAmt)*100)/100;
+  let medLeft=medAmt;const payments=[];
+  for(const part of[{amount:sp.cash,mode:"cash"},{amount:sp.upi,mode:"upi"}]){
+    if(!(part.amount>0))continue;
+    const medPart=Math.round(Math.min(part.amount,medLeft)*100)/100;medLeft=Math.round((medLeft-medPart)*100)/100;
+    for(const seg of[{amount:medPart,kind:"medicine"},{amount:Math.round((part.amount-medPart)*100)/100,kind:"extra"}]){
+      if(!(seg.amount>0))continue;
+      const row={id:uid(),opd_id:opdId,amount:seg.amount,mode:part.mode,kind:seg.kind,received_by:ROLE,
+        payment_date:today(),bill_date:o.date,is_bakaya:today()>o.date,created_at:new Date().toISOString()};
+      DB.payments.push(row);payments.push(row)}}
+  o.amount_paid=Math.round((num(o.amount_paid)+medAmt)*100)/100;o.amount=o.amount_paid;
   if(fu)o.follow_up_date=fu.date;
   o.payment_mode=sp.mode;o.status=manual?"manual":billed?billStatus(o):"waiting";
-  saveDemo();return{ok:true,payment:payments[0],payments,cash_amount:sp.cash,upi_amount:sp.upi,
+  saveDemo();return{ok:true,payment:payments[0],payments,cash_amount:sp.cash,upi_amount:sp.upi,extra_amount:extraAmt,
     due:manual||billed?billDue(o):feeDue(o),status:o.status};
 }
 /* Direct entry: full entry in one go. Employee is always
@@ -2885,7 +2898,7 @@ function paymentModal(o){
     <p class="note"><b>${esc(o.patient_name)}</b>${o.serial_no?` · Serial ${esc(o.serial_no)}`:""} · Bill of ${fmtD(o.date)}${o.date<today()?" (bakaya)":""}</p>
     ${visitLineHTML(o)}
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}${o.fee_paid?"":` <button type="button" class="btn sec small" id="pay_fee">Collect fee ₹${esc(o.fee)}</button>`}</div>
-    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Received:</span> <b>₹${esc(o.amount_paid||0)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
+    <div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${esc(finalAmount(o))}</b> · <span class="k">Received:</span> <b>₹${esc(o.amount_paid||0)}${extraText(o)}</b> · <span class="k">Bakaya:</span> <b>₹${due}</b></div>
     <div class="grid2">
     <div><label>Cash amount (₹)</label><div style="display:flex;gap:6px;align-items:center">
     <input id="pay_cash" type="number" step="any" min="0" value="${due}" style="flex:1">
@@ -2901,8 +2914,9 @@ function paymentModal(o){
     return{cash,upi,total:Math.round((cash+upi)*100)/100,
       mode:cash>0&&upi>0?"cash+upi":upi>0?"upi":"cash"}};
   const paintPayBakaya=()=>{const sp=paySplit(),
-    left=Math.max(0,Math.round((due-sp.total)*100)/100);
-    el.querySelector("#pay_bakaya").innerHTML=`<span class="k">Received:</span> <b>₹${sp.total}</b> · <span class="k">Bakaya:</span> <b>₹${left}</b>`};
+    left=Math.max(0,Math.round((due-sp.total)*100)/100),
+    ex=Math.max(0,Math.round((sp.total-due)*100)/100);
+    el.querySelector("#pay_bakaya").innerHTML=`<span class="k">Received:</span> <b>₹${Math.min(sp.total,due)}${ex>0?` (+₹${ex} Extra)`:""}</b> · <span class="k">Bakaya:</span> <b>₹${left}</b>`};
   el.querySelector("#pay_cash").addEventListener("input",paintPayBakaya);
   el.querySelector("#pay_upi").addEventListener("input",paintPayBakaya);paintPayBakaya();
   /* Owner ka chuna follow-up dikhe: date hai to wahi, date nahi aur
@@ -2924,14 +2938,13 @@ function paymentModal(o){
     const sp=paySplit(),amount=sp.total,mode=sp.mode;
     if(payFu.error())return toast(payFu.error());
     if(amount<=0)return toast("Amount required");
-    if(amount>due)return toast("Amount > balance ₹"+due);
     const btn=el.querySelector("#pay_save");btn.disabled=true;btn.textContent="Saving…";
     try{
       const r=await doPayment(o.id,amount,mode,"medicine",sp,
         {date:payFu.date(),noFollowup:payFu.noFollowup()});
       await audit("payment",`${o.patient_name} ₹${amount} (Cash ₹${sp.cash} + UPI ₹${sp.upi})`+(r.payment?.is_bakaya?` — bakaya of ${fmtD(o.date)} bill received`:"")+(r.due>0?` · bakaya ₹${r.due} left`:" · fully paid"));
       await refreshData();el.remove();
-      toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid");
+      toast(r.due>0?`Received ₹${amount} · Bakaya ₹${r.due}`:"✓ Paid"+(num(r.extra_amount)>0?` (+₹${r.extra_amount} Extra)`:""));
       render();
     }catch(e){btn.disabled=false;btn.textContent="Save final";toast("Could not save: "+e.message)}
   };
@@ -3220,9 +3233,9 @@ function vOPD(){
   ${fuCard()}
   ${isOwner()?`<div class="stats" style="grid-template-columns:1fr 1fr">
     <div class="stat fee"><span class="orb">${ic("bill")}</span><div class="n">₹${coll.fees}</div><div class="l">Today fees · ${DB.opd.filter(o=>o.date===t).length} patients</div></div>
-    <div class="stat med"><span class="orb">${ic("box")}</span><div class="n">₹${coll.medicine}</div><div class="l">Today medicine<br>Bakaya received ₹${coll.bakaya}</div></div>
+    <div class="stat med"><span class="orb">${ic("box")}</span><div class="n">₹${coll.medicine}</div><div class="l">Today medicine<br>Bakaya received ₹${coll.bakaya}${coll.extra>0?`<br>Extra ₹${coll.extra}`:""}</div></div>
     <div class="stat fee"><span class="orb">${ic("bill")}</span><div class="n">₹${monthColl.fees}</div><div class="l">Month fees</div></div>
-    <div class="stat med"><span class="orb">${ic("box")}</span><div class="n">₹${monthColl.medicine}</div><div class="l">Month medicine</div></div></div>`:""}
+    <div class="stat med"><span class="orb">${ic("box")}</span><div class="n">₹${monthColl.medicine}</div><div class="l">Month medicine${monthColl.extra>0?`<br>Extra ₹${monthColl.extra}`:""}</div></div></div>`:""}
   ${isOwner()?`<div class="stats">
     <div class="stat visit1"><span class="orb">${ic("opd")}</span><div class="n">${todayVisits}</div><div class="l">Today visits</div></div>
     <div class="stat visit2"><span class="orb">${ic("cal")}</span><div class="n">${monthVisits}</div><div class="l">Month visits</div></div>
@@ -3388,8 +3401,8 @@ function vOPD(){
     <div class="histline"><span class="k">Medicines:</span> ${(o.items||[]).map(i=>esc(opdItemText(i))+(isOwner()&&i.amount!==undefined?` ₹${esc(i.amount)}`:"")).join("; ")||"—"}</div>
     ${(o.investigations||[]).length?`<div class="histline"><span class="k">Investigations:</span> ${o.investigations.map(i=>esc(isOwner()?invText(i):i.name)).join("; ")}</div>`:""}
     <div class="histline"><span class="k">Fee:</span> ₹${esc(o.fee)} ${o.fee_paid?"Paid":"Unpaid"}</div>
-    ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
-    ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`${x.kind==="fee"?"Fee ":"Medicine "}₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
+    ${fin>0||o.bill_total!==null&&o.bill_total!==undefined?`<div class="histline">${num(o.billing_amount)>0?`<span class="k">Medicine bill:</span> ₹${esc(o.billing_amount)} · `:""}${num(o.discount_percent)>0?`<span class="k">Discount:</span> ${esc(o.discount_percent)}% (−₹${esc(o.discount_amount)}) · `:""}<span class="k">Final:</span> <b>₹${fin}</b> · <span class="k">Received:</span> ₹${esc(o.amount_paid||0)}${extraText(o)} · <span class="k">Bakaya:</span> <b>₹${billDue(o)}</b></div>`:`<div class="histline"><span class="pill grey">Sent</span></div>`}
+    ${pays.length?`<div class="histline"><span class="k">Payments:</span> ${pays.map(x=>`${x.kind==="fee"?"Fee ":x.kind==="extra"?"Extra ":"Medicine "}₹${esc(x.amount)} ${esc(x.mode||"cash")} on ${fmtD(x.payment_date)}${x.is_bakaya?` (bakaya of ${fmtD(x.bill_date)} bill)`:""} by ${x.received_by==="employee"?"Employee":"Owner"}`).join(" · ")}</div>`:""}
     ${o.follow_up_date?`<div class="histline"><span class="k">Follow-up:</span> ${fmtD(o.follow_up_date)} ${fuPill(o)}</div>`:isWaiting(o)?"":`<div class="histline"><span class="k">Follow-up:</span> Contact if required</div>`}
     ${resultOf(o)?`<div class="histline"><span class="k">Result:</span> ${resultPill(o)}${resultOf(o).note?" · "+esc(resultOf(o).note):""}</div>`:""}
     <div class="histline"><span class="k">Entry by:</span> ${o.created_by==="employee"?"Employee":"Owner"}</div>
@@ -3422,10 +3435,12 @@ function vOPD(){
     const last=rows[rows.length-1];
     const bakayaTotal=Math.round(rows.reduce((x,o)=>x+billDue(o),0)*100)/100;
     const receivedTotal=Math.round(rows.reduce((x,o)=>x+num(o.amount_paid),0)*100)/100;
+    const extraTotal=Math.round(rows.reduce((x,o)=>x+extraOf(o),0)*100)/100;
+    const extraLbl=extraTotal>0?` (+₹${extraTotal} Extra)`:"";
     return`<div class="top">
       <div><span class="pname">${esc(last.patient_name)}</span> <span class="note">${last.mobile?" · "+esc(last.mobile):""}${last.address?" · "+esc(last.address):""}${last.age?" · "+esc(last.age)+" yrs":""}</span></div>
-      <div>${resultPill(last)} ${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`${receivedTotal>0?`<span class="paidtick">${ic("check")} Received ₹${receivedTotal}</span> `:""}<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid</span>`}</div></div>
-      <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:isWaiting(last)?"":` · <span class="k">Follow-up:</span> Contact if required`} · <span class="k">Received:</span> ₹${receivedTotal}</div>`;
+      <div>${resultPill(last)} ${rows.some(isWaiting)?`<span class="duepill">Waiting</span>${bakayaTotal>0?` <span class="duepill">Bakaya ₹${bakayaTotal}</span>`:""}`:bakayaTotal>0?`${receivedTotal>0?`<span class="paidtick">${ic("check")} Received ₹${receivedTotal}</span> `:""}<span class="duepill">Bakaya ₹${bakayaTotal}</span>`:`<span class="paidtick">${ic("check")} Paid${extraLbl}</span>`}</div></div>
+      <div class="histline"><span class="k">Visits:</span> <b>${rows.length}</b> · <span class="k">Last visit:</span> ${fmtD(last.date)}${last.follow_up_date?` · <span class="k">Follow-up:</span> ${fmtD(last.follow_up_date)}`:isWaiting(last)?"":` · <span class="k">Follow-up:</span> Contact if required`} · <span class="k">Received:</span> ₹${receivedTotal}${extraLbl}</div>`;
   };
   /* OPD list: sirf headers, detailed card yahan nahi. */
   const showOpdList=()=>{
@@ -3450,7 +3465,7 @@ function vOPD(){
     const rows=DB.opd.filter(o=>String(o.date)===day);
     const tot=opdTotals(rows);
     const coll=collectionFor(day);
-    $("#o_day_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${coll.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${coll.medicine} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
+    $("#o_day_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${coll.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${coll.medicine}${coll.extra>0?` (+₹${coll.extra} Extra)`:""} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   const showRange=()=>{
     if(!$("#o_range_start"))return;
@@ -3461,7 +3476,7 @@ function vOPD(){
     const rows=DB.opd.filter(o=>{const d=String(o.date||"").slice(0,10);return d>=start&&d<=end});
     const tot=opdTotals(rows);
     const received=collectionRange(start,end);
-    $("#o_range_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${received.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${received.medicine} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
+    $("#o_range_totals").innerHTML=`<span class="k">Fees:</span> <b>₹${received.fees}</b> · <span class="k">Medicine bill:</span> <b>₹${tot.final}</b> · <span class="k">Received (medicine):</span> ₹${received.medicine}${received.extra>0?` (+₹${received.extra} Extra)`:""} · <span class="k">Bakaya:</span> <b>₹${tot.bakaya}</b>`;
   };
   showOpdList();
   $("#history_toggle").onclick=()=>{
